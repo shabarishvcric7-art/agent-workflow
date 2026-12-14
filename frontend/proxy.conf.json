@@ -1,0 +1,8 @@
+{
+  "/api": {
+    "target": "https://agentos.q.azure.rockwellautomation.com/deployment-87",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
+  }
+}

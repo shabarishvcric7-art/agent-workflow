@@ -1,0 +1,56 @@
+// The one place fonts are configured: the faces, the stack, and where it applies.
+// To switch to Roboto, put it first in --ao-font-sans. A face is only fetched
+// when text uses it, so the unused family costs nothing.
+// URLs are relative to src/ (this file lives there for that reason) and carry no leading slash: the app is served
+// under a subpath, so a root-relative URL would escape it.
+
+@font-face {
+  font-family: "Inter";
+  src: url("assets/fonts/inter/InterVariable.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("assets/fonts/inter/InterVariable-Italic.woff2") format("woff2");
+  font-display: swap;
+  font-style: italic;
+  font-weight: 100 900;
+}
+
+@each $weight, $name in (300: "Light", 400: "Regular", 500: "Medium", 700: "Bold", 900: "Black") {
+  @font-face {
+    font-family: "Roboto";
+    src: url("assets/fonts/roboto/Roboto-#{$name}.woff2") format("woff2");
+    font-display: swap;
+    font-style: normal;
+    font-weight: $weight;
+  }
+}
+
+:root {
+  --ao-font-sans: "Inter", Roboto, "Helvetica Neue", sans-serif;
+  // The toolkit's components read their font from this.
+  --rafl-core-font-family-base: var(--ao-font-sans);
+}
+
+html,
+body {
+  font-family: var(--ao-font-sans);
+  // Prototype body: 12px / 1.4, letter-spacing -0.005em.
+  font-size: var(--ao-fs-120);
+  line-height: var(--ao-lh-140);
+  letter-spacing: var(--ao-ls-body);
+  background: var(--ao-bg-canvas);
+  color: var(--ao-text-primary);
+}
+
+// Form controls don't inherit the page font by default.
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

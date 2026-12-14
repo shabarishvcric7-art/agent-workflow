@@ -1,0 +1,25 @@
+// CDK overlays (dialog scrim, menus, tooltips). The CDK appends them to <body>, outside every component's
+// view encapsulation, so their global rules live here.
+// The container must outrank the page chrome so a scrim covers it.
+.cdk-overlay-container {
+    z-index: calc(var(--ao-z-topbar) + 100);
+}
+
+.ao-scrim.cdk-overlay-backdrop.cdk-overlay-backdrop-showing {
+    background: var(--ao-scrim);
+}
+
+// Width lives on the pane (a CDK-created element, outside component styles).
+.ao-drawer-pane {
+    width: min(var(--ao-drawer-width), 100vw);
+    max-width: 100vw;
+}
+
+.ao-drawer-pane--wide {
+    width: min(var(--ao-drawer-width-wide), 100vw);
+}
+
+// A scrim that leaves the top bar clear, for panels that start beneath it.
+.ao-scrim--below-bar.cdk-overlay-backdrop {
+    top: var(--ao-topbar-height);
+}

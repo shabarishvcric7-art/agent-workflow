@@ -1,0 +1,84 @@
+<div class="field" [class.is-open]="isOpen()" [class.is-disabled]="isDisabled()">
+  <button
+    #trigger
+    type="button"
+    class="trigger"
+    aria-haspopup="dialog"
+    [id]="inputId()"
+    [attr.aria-expanded]="isOpen()"
+    [attr.aria-label]="label() + (display() ? ', ' + display() : '')"
+    [disabled]="isDisabled()"
+    (click)="toggle()"
+    (keydown.arrowdown)="$event.preventDefault(); open()"
+  >
+    <ao-icon class="icon" name="calendar" [size]="16" />
+    <span class="value" [class.placeholder]="!display()">{{ display() || placeholder() }}</span>
+  </button>
+  <!-- Beside the field rather than inside it: a button cannot hold another. -->
+  @if (clearable() && value() && !isDisabled()) {
+    <button
+      type="button"
+      class="clear"
+      [attr.aria-label]="('AGENT_OS.DATE_PICKER.CLEAR_LABEL' | translate) + ' ' + label()"
+      (click)="clear($event)"
+    >
+      <ao-icon name="x" [size]="14" />
+    </button>
+  }
+</div>
+
+<ng-template #panel>
+  <div class="cal" role="dialog" [attr.aria-label]="label()" (keydown)="onPanelKeydown($event)">
+    <div class="cal__head">
+      <button type="button" class="cal__nav" [attr.aria-label]="'AGENT_OS.DATE_PICKER.PREVIOUS_MONTH' | translate" (click)="shiftMonth(-1)">
+        <ao-icon name="chevron-left" [size]="16" />
+      </button>
+      <span class="cal__month" aria-live="polite">{{ monthLabel() }}</span>
+      <button type="button" class="cal__nav" [attr.aria-label]="'AGENT_OS.DATE_PICKER.NEXT_MONTH' | translate" (click)="shiftMonth(1)">
+        <ao-icon name="chevron-right" [size]="16" />
+      </button>
+    </div>
+
+    <table class="cal__grid" role="grid" [id]="gridId" [attr.aria-label]="monthLabel()">
+      <thead>
+        <tr>
+          @for (weekday of weekdays; track $index) {
+            <th scope="col" [attr.abbr]="weekday.long">{{ weekday.short }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (week of weeks(); track $index) {
+          <tr>
+            @for (day of week; track day.iso) {
+              <td role="gridcell" [attr.aria-selected]="day.iso === value()">
+                <!-- Only the day the keyboard is on is in the tab order; the arrows move between days. -->
+                <button
+                  type="button"
+                  class="cal__day"
+                  [class.is-outside]="!day.inMonth"
+                  [class.is-today]="day.today"
+                  [class.is-selected]="day.iso === value()"
+                  [attr.data-day]="day.iso"
+                  [attr.tabindex]="day.iso === focusedIso() ? 0 : -1"
+                  [attr.aria-label]="dayLabel(day)"
+                  [attr.aria-current]="day.today ? 'date' : null"
+                  [attr.aria-disabled]="day.disabled ? 'true' : null"
+                  (click)="choose(day)"
+                  (keydown)="onGridKeydown($event)"
+                >{{ day.date.getDate() }}</button>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <div class="cal__foot">
+      <button type="button" class="cal__link" (click)="chooseToday()">{{ 'AGENT_OS.DATE_PICKER.TODAY' | translate }}</button>
+      @if (clearable() && value()) {
+        <button type="button" class="cal__link" (click)="clear()">{{ 'AGENT_OS.DATE_PICKER.CLEAR' | translate }}</button>
+      }
+    </div>
+  </div>
+</ng-template>

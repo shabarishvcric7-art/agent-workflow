@@ -1,0 +1,36 @@
+# Development dependencies
+/node_modules
+/.angular
+
+# Build output
+/dist
+/dist-app
+/tmp
+/out-tsc
+
+# Version control
+.git
+.gitignore
+.gitlab-ci.yml
+
+# IDE and editor files
+.idea/
+.vscode/
+.editorconfig
+*.launch
+.settings/
+*.sublime-workspace
+
+# Logs
+*.log
+npm-debug.log
+yarn-error.log
+
+# Test and coverage
+/coverage
+
+# Miscellaneous
+/libpeerconnection.log
+testem.log
+/typings
+/bazel-out

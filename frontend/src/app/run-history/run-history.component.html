@@ -1,0 +1,322 @@
+<app-header />
+
+<!-- The landing screen of a runtime app: the runs down the left, how the selected one went in the middle, and a chat
+     about it on the right. The schedule sits in the graph's header. -->
+<div class="rh" [style.--rh-runs-width]="runsWidth + 'px'" [style.--rh-chat-width]="chatWidth + 'px'">
+  <!-- Runs -->
+  <aside class="rh__runs" aria-label="Runs">
+    <div class="rh__head">
+      <h2 class="rh__heading">Runs</h2>
+      <ao-search-input
+        class="rh__search"
+        placeholder="Search runs"
+        label="Search runs"
+        clearLabel="Clear search"
+        [value]="search"
+        (valueChange)="onSearchChange($event)"
+      />
+    </div>
+    <div
+      class="rh__resize rh__resize--end"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize runs column"
+      tabindex="0"
+      [attr.aria-valuenow]="runsWidth"
+      [attr.aria-valuemin]="columnWidths.runs.min"
+      [attr.aria-valuemax]="columnWidths.runs.max"
+      (pointerdown)="startResize('runs', $event)"
+      (keydown)="resizeByKey('runs', $event)"
+    ></div>
+
+    <!-- The filters stay put, the list scrolls under them. -->
+    <div class="rh__filters">
+      <fieldset class="rh__dates">
+        <legend class="rh__visually-hidden">Filter runs by date</legend>
+        <div class="rh__date">
+          <span class="rh__date-label" aria-hidden="true">From date</span>
+          <ao-date-picker
+            label="From date"
+            placeholder="Select a date"
+            [value]="dateFrom"
+            [max]="dateTo"
+            (valueChange)="onDateChange('from', $event)"
+          />
+        </div>
+        <div class="rh__date">
+          <span class="rh__date-label" aria-hidden="true">To date</span>
+          <ao-date-picker
+            label="To date"
+            placeholder="Select a date"
+            [value]="dateTo"
+            [min]="dateFrom"
+            (valueChange)="onDateChange('to', $event)"
+          />
+        </div>
+      </fieldset>
+      <fieldset class="rh__chips">
+        <legend class="rh__visually-hidden">Filter runs by status</legend>
+        @for (option of statusOptions; track option.value) {
+          <button type="button" class="rh__chip" [attr.aria-pressed]="statusFilter === option.value" (click)="onStatusChip(option.value)">
+            <ao-chip [tone]="statusFilter === option.value ? 'selected' : 'neutral'">{{ option.label }}</ao-chip>
+          </button>
+        }
+        <button type="button" class="rh__chip" [attr.aria-pressed]="scheduledOnly" (click)="toggleScheduledOnly()">
+          <ao-chip [tone]="scheduledOnly ? 'selected' : 'neutral'">Scheduled only</ao-chip>
+        </button>
+        <!-- One control resets the search, the chips and both dates. -->
+        @if (hasFilters) {
+          <button ao-button variant="secondary" type="button" class="rh__clear" (click)="clearFilters()">
+            <ao-icon slot="start" name="x" [size]="14" />Clear filters
+          </button>
+        }
+      </fieldset>
+    </div>
+
+    <div class="rh__list">
+      @if (isLoadingRuns) {
+        <output class="rh__loading" aria-label="Loading runs">
+          @for (n of [0, 1, 2, 3]; track n) {
+            <span class="ao-skeleton rh__card-skeleton" aria-hidden="true"></span>
+          }
+        </output>
+      } @else {
+        @if (listError) {
+          <p class="rh__error" role="alert">{{ listError }}</p>
+        }
+        @for (run of runs; track run.ticket_id) {
+          <button
+            type="button"
+            class="rh__card"
+            [attr.aria-pressed]="selected?.ticket_id === run.ticket_id"
+            (click)="select(run)"
+          >
+            <span class="rh__card-meta">
+              <ao-chip [tone]="statusTone(run.status)">{{ statusLabel(run.status) }}</ao-chip>
+              <span class="rh__ticket"># {{ run.ticket_id }}</span>
+              <span class="rh__time">{{ run.submitted_at | date: 'HH:mm | dd/MM/yyyy' }}</span>
+              @if (run.trigger === 'schedule') {
+                <ao-chip>Scheduled</ao-chip>
+              }
+            </span>
+            <span class="rh__card-title">{{ run.title || 'Untitled run' }}</span>
+          </button>
+        } @empty {
+          <ao-empty-state
+            title="No runs yet"
+            [message]="schedule ? 'Runs appear here when the schedule starts them.' : 'This app has no run schedule.'"
+          />
+        }
+      }
+    </div>
+  </aside>
+
+  <!-- Execution flow -->
+  <main class="rh__flow" aria-label="Solution graph">
+    <div class="rh__head">
+      <h2 class="rh__heading">Solution Graph</h2>
+      @if (selected) {
+        <span class="rh__flow-head">
+          <ao-chip>{{ '# ' + selected.ticket_id }}</ao-chip>
+          <ao-chip [tone]="statusTone(selected.status)">{{ statusLabel(selected.status) }}</ao-chip>
+        </span>
+      }
+      @if (schedule) {
+        <span class="rh__schedule" [class.rh__schedule--paused]="schedulePaused" [title]="scheduleChipText">
+          <ao-icon name="clock" [size]="14" />
+          <span class="rh__schedule-text">{{ scheduleChipText }}</span>
+        </span>
+      }
+    </div>
+
+    @if (selected) {
+      <div class="rh-stage">
+        <div class="rh-tools" role="toolbar" aria-label="Graph zoom">
+          <button ao-icon-button type="button" icon="maximize" label="Fit to view" (click)="fitGraph()"></button>
+          <button ao-icon-button type="button" icon="plus" label="Zoom in" (click)="zoomGraph(1.2)"></button>
+          <button ao-icon-button type="button" icon="minus" label="Zoom out" (click)="zoomGraph(0.8)"></button>
+        </div>
+
+        <!-- A canvas, not a page: the graph is fitted to this viewport when a run is selected, dragged to pan and
+             zoomed with the wheel or the tools. Nothing scrolls. -->
+        <div
+          class="rh-viewport"
+          #graphViewport
+          [class.rh-viewport--panning]="isPanning"
+          (pointerdown)="startPan($event)"
+          (wheel)="onGraphWheel($event)"
+        >
+          <div class="rh-layer" #graphLayer [style.transform]="graphTransform">
+            <!-- The solution graph: boxes placed on a canvas with the plan's own conditions written on the
+                 connectors between them. -->
+            <div
+              class="rh-canvas"
+              #graphCanvas
+              [style.width.px]="graph.width"
+              [style.height.px]="graph.height"
+            >
+              <svg class="rh-wires" [attr.width]="graph.width" [attr.height]="graph.height" aria-hidden="true">
+                <defs>
+                  <marker id="rh-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0,0 L8,4 L0,8 z" />
+                  </marker>
+                </defs>
+                @for (edge of graph.edges; track $index) {
+                  <path [attr.d]="edge.d" marker-end="url(#rh-arrow)" />
+                }
+              </svg>
+
+              @for (edge of graph.edges; track $index) {
+                @if (edge.label) {
+                  <span class="rh-edge" [style.left.px]="edge.labelX" [style.top.px]="edge.labelY">{{ edge.label }}</span>
+                }
+              }
+
+              <ul class="rh-nodes" aria-label="Solution graph">
+                @for (node of graph.nodes; track $index) {
+                  <li
+                    class="rh-node"
+                    [class.rh-node--retry]="node.retry"
+                    [attr.data-state]="node.step.state"
+                    [style.left.px]="node.x"
+                    [style.top.px]="node.y"
+                    [style.width.px]="nodeWidth"
+                    [style.height.px]="nodeHeight"
+                  >
+                    <span class="rh-port rh-port--in" aria-hidden="true"></span>
+                    <span class="rh-node__kind">{{ node.retry ? 'Retry' : 'Agent' }}</span>
+                    <span class="rh-node__label" [attr.title]="node.step.label">{{ node.step.label }}</span>
+                    @if (node.step.detail) {
+                      <span class="rh-node__time">{{ node.step.detail }}</span>
+                    }
+                    @if (node.step.at) {
+                      <span class="rh-node__time">{{ node.step.at | date: 'HH:mm:ss, d MMM' }}</span>
+                    }
+                    @if (node.step.state === 'active' && node.step.running) {
+                      <output class="rh-node__progress" aria-label="Running">
+                        <span class="rh-node__bar"></span>
+                      </output>
+                    }
+                    <span class="rh-port rh-port--out" aria-hidden="true"></span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- The run is paused for a person's answer: what is asked, and the ways to answer. -->
+      @if (selected.status === 'AWAITING_HIL' && selected.hil_request) {
+        <section class="rh__approval" aria-label="Approval needed">
+          <h3 class="rh__approval-title">Waiting for approval</h3>
+          <p class="rh__approval-text">{{ selected.hil_request.description }}</p>
+          <div class="rh__approval-actions">
+            @for (option of selected.hil_request.options; track option.value) {
+              <button ao-button variant="secondary" type="button" (click)="respond(option.value)">{{ option.label }}</button>
+            }
+          </div>
+        </section>
+      }
+    } @else {
+      <ao-empty-state class="rh__center" title="No run selected" message="Select a run to see how it went." />
+    }
+  </main>
+
+  <!-- Insights chat -->
+  <aside class="rh__side" aria-label="Insights chat">
+    <div class="rh__head"><h2 class="rh__heading">Insights Chat</h2></div>
+    <div
+      class="rh__resize rh__resize--start"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize insights chat column"
+      tabindex="0"
+      [attr.aria-valuenow]="chatWidth"
+      [attr.aria-valuemin]="columnWidths.chat.min"
+      [attr.aria-valuemax]="columnWidths.chat.max"
+      (pointerdown)="startResize('chat', $event)"
+      (keydown)="resizeByKey('chat', $event)"
+    ></div>
+
+    <ao-chat-shell
+      placeholder="Ask about this run (Shift+Enter for new line)"
+      sendLabel="Send message"
+      stopLabel="Stop response"
+      conversationLabel="Insights chat"
+      [(value)]="question"
+      [sendDisabled]="!question.trim() || !selected"
+      [busy]="isAsking"
+      [inputDisabled]="!selected || isAsking"
+      (send)="ask()"
+      (stop)="stopAsk()"
+    >
+      @if (selected) {
+        <div class="rh__summary">
+          <h3 class="rh__summary-title">Resolution Summary</h3>
+          <p class="rh__muted">{{ selected.title || selected.ticket_id }} · {{ statusLabel(selected.status) }}</p>
+          @if (selected.error) {
+            <p class="rh__error">{{ selected.error }}</p>
+          } @else if (resultText(selected.result)) {
+            <app-chat-response-renderer
+              [response]="resultResponse(selected.result)"
+              [fallbackText]="resultText(selected.result)"
+            />
+          } @else {
+            <p class="rh__muted">The outcome appears here when the run finishes.</p>
+          }
+        </div>
+      }
+
+      @for (message of chatLines; track message.id) {
+        <div class="ao-chat-msg" [class.ao-chat-msg--user]="message.author === 'user'">
+          <!-- The run's reasoning, plan and tools sit above the answer, as in the workspace chat. -->
+          @if (message.author === 'assistant' && hasTrace(message)) {
+            <app-chat-thinking-todos
+              class="rh__thinking"
+              [thinkingText]="message.thinkingText || ''"
+              [todos]="message.todos || []"
+              [toolCalls]="message.toolCalls || []"
+              [streaming]="!!message.streaming"
+            />
+          }
+          @if (isAwaitingAnswer(message)) {
+            <output class="ao-chat-reply ao-chat-reply--wide" aria-label="Waiting for the answer">
+              <span class="ao-skeleton rh__line"></span>
+              <span class="ao-skeleton rh__line rh__line--short"></span>
+            </output>
+          }
+          @if (message.text || message.response) {
+            <div class="ao-chat-reply" [class.ao-chat-reply--wide]="message.author === 'assistant'">
+              @if (message.author === 'assistant') {
+                <app-chat-response-renderer [response]="message.response" [fallbackText]="message.text" />
+              } @else {
+                {{ message.text }}
+              }
+            </div>
+          }
+          <div class="ao-chat-meta">
+            {{ formatTimestamp(message.timestamp) }}
+            @if (message.usage) {
+              <span title="Token usage for this turn">· {{ usageText(message) }}</span>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Placeholder lines until the turn's first frame opens its own line. -->
+      @if (isAsking && streamingLineId === null) {
+        <div class="ao-chat-msg">
+          <output class="ao-chat-reply ao-chat-reply--wide" aria-label="Waiting for the answer">
+            <span class="ao-skeleton rh__line"></span>
+            <span class="ao-skeleton rh__line rh__line--short"></span>
+          </output>
+        </div>
+      }
+
+      @if (chatError) {
+        <p class="ao-chat-error" role="alert">{{ chatError }}</p>
+      }
+    </ao-chat-shell>
+  </aside>
+</div>

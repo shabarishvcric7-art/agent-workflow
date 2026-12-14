@@ -1,0 +1,17 @@
+.oauth-callback {
+  align-items: center;
+  background: var(--ao-bg-login);
+  color: var(--ao-text-inverse);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-5);
+  height: 100vh;
+  justify-content: center;
+  width: 100vw;
+}
+
+.oauth-callback__text {
+  font-size: var(--ao-fs-140);
+  margin: 0;
+  opacity: 0.7;
+}

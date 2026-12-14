@@ -1,0 +1,40 @@
+FROM python:3.11-slim
+
+# Kept deliberately identical to AgentOS-Backend/Dockerfile. Exported apps must
+# run the SAME multiplexer as the platform: when they drift, agents silently
+# lose whatever the newer version added (the bundled snapshot sat at 0.2.0 while
+# the platform moved to 0.4.x, so ReasoningResponsesChatLLM was missing and
+# "thinking" could never appear — with no error anywhere).
+#
+# ⚠ BUILD CONTEXT: this image now builds from the REPO ROOT (the parent of
+# AgentOS-Backend), not from src/templates/standalone_app, so it can reach the
+# AgentOS-Multiplexer checkout that the pipeline places beside the backend. Hence
+# the root-relative COPY paths below. Build it with, from that root:
+#   docker build -f AgentOS-Backend/src/templates/standalone_app/Dockerfile.backend-base .
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    libpq-dev \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Installed from the AgentOS-Multiplexer checkout (a sibling of the backend at the
+# build-context root), NOT from a committed snapshot: the pipeline materialises it
+# fresh from the repo on every build, so it can't rot the way data/aos-multiplexer/
+# did. --no-deps because requirements.txt pins langchain/pydantic for the whole app.
+COPY AgentOS-Multiplexer/ /opt/multiplexer/
+RUN pip install --no-cache-dir --no-deps /opt/multiplexer
+
+COPY AgentOS-Backend/src/templates/standalone_app/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir --force-reinstall "pydantic~=2.12.5" "pydantic-settings==2.12.0"
+
+ENV PYTHONUNBUFFERED=1
+ENV HOST=0.0.0.0
+ENV PORT=8000
+
+RUN useradd --system --no-create-home --shell /bin/false aos \
+    && chown -R aos:aos /app
+USER aos

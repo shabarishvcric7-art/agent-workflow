@@ -1,0 +1,33 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+// Collapses out of the way until something is attached or dragged over.
+.chat-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ao-space-1);
+  padding: 0 var(--ao-space-4);
+
+  &:not(:empty) {
+    padding-block: var(--ao-space-2);
+  }
+
+  &--drag {
+    border-radius: var(--ao-radius-md);
+    background: var(--ao-bg-selected);
+    outline: var(--ao-border-width) dashed var(--ao-input-border-focus);
+    outline-offset: -2px;
+  }
+}
+
+.chat-attachments__drop-hint {
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+}
+
+.chat-attachments__input {
+  display: none;
+}

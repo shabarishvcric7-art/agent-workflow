@@ -1,0 +1,31 @@
+<!-- Hidden picker: openPicker() is driven by the host's attach button. -->
+<input
+  #fileInput
+  type="file"
+  multiple
+  aria-hidden="true"
+  tabindex="-1"
+  class="chat-attachments__input"
+  (change)="onFilesPicked($event)"
+/>
+
+@if (hasContent) {
+  <div class="chat-attachments" [class.chat-attachments--drag]="isDragging">
+    @if (isDragging) {
+      <span class="chat-attachments__drop-hint">Drop files to attach</span>
+    }
+
+    @for (file of files; track file.name) {
+      <ao-chip
+        removable
+        [attr.title]="file.name"
+        [removeLabel]="'Remove ' + file.name"
+        (removed)="removeFile(file)"
+      >{{ file.name }}</ao-chip>
+    }
+
+    @for (upload of pending; track upload.token) {
+      <ao-chip tone="info" [attr.title]="upload.name">{{ upload.name }} — uploading…</ao-chip>
+    }
+  </div>
+}

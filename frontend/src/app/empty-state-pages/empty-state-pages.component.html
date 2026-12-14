@@ -1,0 +1,12 @@
+<div class="empty-state-page">
+  @if (content().initializing) {
+    <ao-spinner [size]="32" [label]="content().title | translate" />
+  }
+  <ao-empty-state [title]="content().title | translate" [message]="content().message | translate">
+    @if (content().showBack) {
+      <button ao-button variant="secondary" type="button" (click)="onButtonClick()">
+        <ao-icon slot="start" name="chevron-left" [size]="14" />{{ 'AGENT_OS.EMPTY_STATE.NOT_FOUND.GO_BACK' | translate }}
+      </button>
+    }
+  </ao-empty-state>
+</div>

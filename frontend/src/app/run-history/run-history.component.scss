@@ -1,0 +1,689 @@
+@use '../shared/styles/ao-split' as split;
+
+// Three columns want the whole width: the runs, the solution graph and the
+// insights chat, edge to edge under the header. The page never scrolls; each
+// column scrolls itself.
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ao-bg-canvas);
+  color: var(--ao-text-primary);
+}
+
+.rh {
+  // Flat: the screen is the frame, so no card edge, rounding or shadow of its own.
+  @include split.surface(
+    var(--rh-runs-width, var(--ao-run-history-runs-width)),
+    var(--rh-chat-width, var(--ao-run-history-chat-width)),
+    $flat: true
+  );
+}
+
+.rh__runs,
+.rh__flow,
+.rh__side {
+  position: relative;
+
+  @include split.column;
+}
+
+.rh__runs {
+  @include split.aside;
+}
+
+.rh__side {
+  @include split.aside-end;
+}
+
+// ── Column heads ─────────────────────────────────────────────────────────────
+
+.rh__head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ao-space-3);
+  min-height: var(--ao-table-header-height);
+  box-sizing: border-box;
+  padding: var(--ao-space-2) var(--ao-space-4);
+  border-bottom: var(--ao-border-width) solid var(--ao-border-default);
+}
+
+.rh__heading {
+  margin: 0;
+  color: var(--ao-section-title-fg);
+  font-size: var(--ao-fs-140);
+  font-weight: var(--ao-fw-700);
+  line-height: var(--ao-lh-140);
+  white-space: nowrap;
+}
+
+.rh__flow-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ao-space-2);
+}
+
+.rh__schedule {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--ao-space-1);
+  min-width: 0;
+  margin-left: auto;
+  color: var(--ao-status-info-fg);
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-600);
+  white-space: nowrap;
+}
+
+.rh__schedule--paused {
+  color: var(--ao-text-muted);
+}
+
+.rh__schedule-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// Its own full-width row under the heading: beside it, a 360px column left the box too narrow to type in.
+.rh__search {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+// Drag handles on the columns' inner edges.
+.rh__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: var(--ao-space-2);
+  cursor: col-resize;
+  touch-action: none;
+
+  &--end {
+    right: 0;
+  }
+
+  &--start {
+    left: 0;
+  }
+
+  &:hover,
+  &:focus-visible {
+    outline: none;
+    background: var(--ao-input-border-focus);
+    opacity: 0.4;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
+}
+
+.rh__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// ── Runs ─────────────────────────────────────────────────────────────────────
+
+.rh__filters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ao-space-3);
+  padding: var(--ao-space-4);
+  border-bottom: var(--ao-border-width) solid var(--ao-border-default);
+}
+
+// Fieldsets with the browser's frame cleared, so they lay out as the plain blocks they replace.
+.rh__dates,
+.rh__chips {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rh__dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ao-space-2);
+}
+
+.rh__date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-1);
+  min-width: 0;
+}
+
+.rh__date-label {
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+}
+
+.rh__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ao-space-2);
+}
+
+// A filter chip is a button around the chip.
+.rh__chip {
+  padding: 0;
+  border: 0;
+  border-radius: var(--ao-radius-pill);
+  background: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+.rh__clear {
+  margin-left: auto;
+}
+
+.rh__list {
+  @include split.list;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-4);
+}
+
+.rh__loading {
+  display: block;
+}
+
+.rh__card-skeleton {
+  display: block;
+  height: var(--ao-card-min-height);
+  border-radius: var(--ao-radius-md);
+
+  & + & {
+    margin-top: var(--ao-space-2);
+  }
+}
+
+.rh__card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-3) var(--ao-space-4);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ao-dur-fast) var(--ao-ease-out);
+
+  &:hover {
+    border-color: var(--ao-border-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring);
+  }
+
+  // The run on show: edged like the open row of a list, not filled, so the
+  // status chip inside it still reads.
+  &[aria-pressed='true'] {
+    border-color: var(--ao-input-border-focus);
+    box-shadow: inset 3px 0 0 var(--ao-input-border-focus);
+  }
+}
+
+.rh__card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ao-space-2);
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+}
+
+.rh__ticket,
+.rh__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.rh__card-title {
+  color: var(--ao-card-title-fg);
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-680);
+  line-height: var(--ao-lh-140);
+  overflow-wrap: anywhere;
+}
+
+.rh__center {
+  margin: auto;
+}
+
+// ── Insights chat ────────────────────────────────────────────────────────────
+
+.rh__summary {
+  flex: none;
+  padding: var(--ao-space-3) var(--ao-space-4);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  font-size: var(--ao-fs-120);
+  overflow-wrap: anywhere;
+}
+
+.rh__summary-title {
+  margin: 0 0 var(--ao-space-1);
+  font-size: var(--ao-fs-130);
+  font-weight: var(--ao-fw-650);
+}
+
+.rh__thinking {
+  align-self: stretch;
+}
+
+// The lines that stand in for an answer on its way.
+.rh__line {
+  display: block;
+  height: var(--ao-space-3);
+  border-radius: var(--ao-radius-sm);
+
+  & + & {
+    margin-top: var(--ao-space-2);
+  }
+
+  &--short {
+    width: 60%;
+  }
+}
+
+.rh__muted {
+  margin: 0;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+}
+
+.rh__error {
+  margin: 0;
+  color: var(--ao-status-danger-fg);
+  font-size: var(--ao-fs-110);
+}
+
+// ── Solution graph ───────────────────────────────────────────────────────────
+
+// The canvas fills the middle column; the zoom tools float over its corner.
+.rh-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--ao-bg-sunken);
+  // A dotted grid, drawn from the border colour so it follows the theme.
+  background-image: radial-gradient(circle, var(--ao-border-strong) 0.8px, transparent 0.9px);
+  background-size: var(--ao-space-5) var(--ao-space-5);
+}
+
+.rh-tools {
+  position: absolute;
+  bottom: var(--ao-space-4);
+  left: var(--ao-space-4);
+  z-index: 2;
+  display: flex;
+  gap: var(--ao-space-1);
+  padding: var(--ao-space-1);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-raised);
+  box-shadow: var(--ao-shadow-sm);
+}
+
+.rh-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &--panning {
+    cursor: grabbing;
+  }
+}
+
+.rh-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ao-space-4);
+  width: max-content;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.rh-diagram {
+  display: block;
+  padding: var(--ao-space-2);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  overflow-x: auto;
+}
+
+.rh-canvas {
+  position: relative;
+  margin: var(--ao-space-2) auto 0;
+}
+
+.rh-wires {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--ao-border-strong);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+  }
+
+  marker path {
+    fill: var(--ao-border-strong);
+    stroke: none;
+  }
+}
+
+// ── Boxes ────────────────────────────────────────────────────────────────────
+
+// The nodes' own list, laid over the whole canvas so the wires and edge labels
+// beside it stay out of the <ul>.
+.rh-nodes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.rh-node {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ao-space-half);
+  box-sizing: border-box;
+  padding: var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  box-shadow: var(--ao-shadow-xs);
+  color: var(--ao-text-primary);
+  line-height: var(--ao-lh-135);
+  overflow: hidden;
+  text-align: left;
+
+  // The run's state, in the status colours the chips use.
+  &[data-state='done'] {
+    border-color: var(--ao-status-success-border);
+    background: var(--ao-status-success-bg);
+  }
+
+  &[data-state='active'] {
+    border-color: var(--ao-status-warning-border);
+    background: var(--ao-status-warning-bg);
+  }
+
+  &[data-state='failed'] {
+    border-color: var(--ao-status-danger-border);
+    background: var(--ao-status-danger-bg);
+  }
+
+  &[data-state='waiting'] {
+    border-style: dashed;
+    color: var(--ao-text-muted);
+  }
+
+  &--retry {
+    border-style: dashed;
+  }
+
+  // Paused for approval, or running again once it was answered.
+  &--hil {
+    border-style: solid;
+    border-color: var(--ao-status-info-border);
+    background: var(--ao-status-info-bg);
+  }
+
+  &--hil-waiting {
+    outline: 0 solid var(--ao-status-info-border);
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: rh-pulse 1.5s ease-in-out infinite;
+    }
+  }
+}
+
+.rh-node__kind {
+  flex: none;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-100);
+  font-weight: var(--ao-fw-650);
+  line-height: var(--ao-lh-155);
+  letter-spacing: var(--ao-ls-eyebrow);
+  text-transform: uppercase;
+}
+
+.rh-node__label {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-650);
+  line-height: var(--ao-lh-155);
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.rh-node__time {
+  flex: none;
+  overflow: hidden;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ao-lh-140);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The whole paused box opens its approval.
+.rh-node__open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+.rh-node__progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--ao-radius-md) var(--ao-radius-md);
+  line-height: 0;
+}
+
+// Indeterminate: the engine reports no percentage, only that the step is going.
+.rh-node__bar {
+  display: block;
+  height: var(--ao-space-1);
+  background: linear-gradient(90deg, transparent, var(--ao-status-warning-fg), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+
+  &--hil {
+    background: repeating-linear-gradient(-45deg, var(--ao-status-info-fg) 0 var(--ao-space-2), transparent var(--ao-space-2) var(--ao-space-4));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: rh-slide 1.4s ease-in-out infinite;
+  }
+}
+
+.rh-port {
+  position: absolute;
+  left: 50%;
+  width: var(--ao-space-2);
+  height: var(--ao-space-2);
+  margin-left: calc(var(--ao-space-1) * -1);
+  border: var(--ao-border-width) solid var(--ao-border-strong);
+  border-radius: var(--ao-radius-pill);
+  background: var(--ao-bg-surface);
+
+  &--in {
+    top: calc(var(--ao-space-1) * -1 - 1px);
+  }
+
+  &--out {
+    bottom: calc(var(--ao-space-1) * -1 - 1px);
+  }
+}
+
+// The condition the plan wrote on a connector.
+.rh-edge {
+  position: absolute;
+  max-width: var(--ao-canvas-edge-label-max);
+  padding: var(--ao-space-half) var(--ao-space-2);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-100);
+  line-height: var(--ao-lh-135);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes rh-pulse {
+  50% {
+    outline-width: var(--ao-space-2);
+    outline-color: transparent;
+  }
+}
+
+@keyframes rh-slide {
+  from {
+    background-position: -100% 0;
+  }
+
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .rh-node,
+  .rh-edge,
+  .rh-tools {
+    border-color: CanvasText;
+  }
+}
+
+// ── Approval ─────────────────────────────────────────────────────────────────
+
+// A run paused for a person's answer: what is asked, and the ways to answer, under the graph.
+.rh__approval {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-3) var(--ao-space-4);
+  border-top: var(--ao-border-width) solid var(--ao-status-info-border);
+  background: var(--ao-status-info-bg);
+}
+
+.rh__approval-title {
+  margin: 0;
+  color: var(--ao-status-info-fg);
+  font-size: var(--ao-fs-130);
+  font-weight: var(--ao-fw-650);
+}
+
+.rh__approval-text {
+  margin: 0;
+  font-size: var(--ao-fs-120);
+  line-height: var(--ao-lh-150);
+  overflow-wrap: anywhere;
+}
+
+.rh__approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ao-space-2);
+}
+
+// Narrow: the three columns stack, each at a height of its own, and the screen scrolls as a whole rather than
+// squeezing them into the window.
+@media (max-width: 768px) {
+  .rh {
+    grid-auto-rows: auto;
+    overflow-y: auto;
+  }
+
+  // Sized to the screen, not to a fixed cap: the filters alone take most of a
+  // short column, which left the run list less than one card tall. Each keeps
+  // its own scrolling (the list, the canvas, the chat); the page scrolls between them.
+  .rh__runs,
+  .rh__flow,
+  .rh__side {
+    max-height: none;
+  }
+
+  .rh__runs {
+    height: 85dvh;
+  }
+
+  .rh__flow {
+    height: 70dvh;
+  }
+
+  .rh__side {
+    height: 75dvh;
+  }
+}

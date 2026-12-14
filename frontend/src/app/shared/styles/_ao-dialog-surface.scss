@@ -1,0 +1,213 @@
+// Dialog surfaces and type for dialogs and panels without a mockup of their own
+// (Skills, the MCP verdict dialog, …). Each part borrows the closest prototype element:
+//   dialog   -> the marketplace consent dialog (raised surface, round close button)
+//   panel    -> .app-card (border, radius, shadow)
+//   label    -> .filter-group legend
+//   notice   -> the status tints the review dialogs use
+
+// A native <dialog open> brings a UA position, inset, margin, padding, max-width and overflow; the CDK overlay
+// lays these dialogs out, so they sit in the flow like the section they replaced.
+@mixin native-dialog-reset {
+  position: static;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  overflow: visible;
+}
+
+@mixin dialog-shell {
+  @include native-dialog-reset;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--ao-dialog-width-wide), calc(100vw - 2 * var(--ao-space-4)));
+  max-height: calc(100vh - 2 * var(--ao-space-4));
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-lg);
+  background: var(--ao-bg-raised);
+  color: var(--ao-text-primary);
+  box-shadow: var(--ao-shadow-lg);
+
+  @media (forced-colors: active) {
+    border-color: CanvasText;
+  }
+}
+
+@mixin dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ao-space-3);
+  padding: var(--ao-drawer-header-pad);
+  border-bottom: var(--ao-border-width) solid var(--ao-border-subtle);
+}
+
+@mixin dialog-title {
+  margin: 0;
+  font-size: var(--ao-fs-140);
+  font-weight: var(--ao-fw-700);
+  letter-spacing: var(--ao-ls-title);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--ao-drawer-close-size);
+  height: var(--ao-drawer-close-size);
+  padding: 0;
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-pill);
+  background: var(--ao-bg-sunken);
+  color: var(--ao-text-primary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ao-bg-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+@mixin dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-3);
+  min-height: 0;
+  padding: var(--ao-drawer-body-pad);
+  overflow-y: auto;
+}
+
+@mixin dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-3) var(--ao-space-4);
+  border-top: var(--ao-border-width) solid var(--ao-border-subtle);
+}
+
+@mixin field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-1);
+  min-width: 0;
+}
+
+@mixin label {
+  color: var(--ao-filter-group-title-fg);
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-650);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin hint {
+  margin: 0;
+  color: var(--ao-text-hint);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin error {
+  margin: 0;
+  color: var(--ao-status-danger-fg);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin lede {
+  margin: 0;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-120);
+  line-height: var(--ao-lh-150);
+}
+
+@mixin notice($tone: info) {
+  margin: 0;
+  padding: var(--ao-space-2) var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-status-#{$tone}-border);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-status-#{$tone}-bg);
+  color: var(--ao-status-#{$tone}-fg);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-150);
+  overflow-wrap: anywhere;
+}
+
+@mixin panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-3);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ao-space-4);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  box-shadow: var(--ao-card-shadow);
+}
+
+// A control that reads as inline text (disclosure toggles).
+@mixin text-button {
+  align-self: flex-start;
+  min-height: var(--ao-hit-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ao-text-link);
+  font: inherit;
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-600);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--ao-radius-xs);
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+// Result rows in the reuse step of both create flows.
+@mixin match-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@mixin match-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ao-space-3);
+  padding: var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+}
+
+@mixin match-name {
+  color: var(--ao-card-title-fg);
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-680);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin match-description {
+  margin: var(--ao-space-1) 0 0;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-150);
+  overflow-wrap: anywhere;
+}

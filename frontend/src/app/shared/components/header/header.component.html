@@ -1,0 +1,61 @@
+<!-- Brand on the left, profile menu on the right. This app has no sidebar or breadcrumb bar, so the screen title
+     sits next to the logo (and takes you back to the workspace). -->
+<header class="header">
+  <div class="header__brand">
+    <img class="header__logo" src="assets/images/aos-logo.png" [alt]="'AGENT_OS.HEADER.LOGO_ALT' | translate" />
+
+    <button type="button" class="header__title" (click)="goToWorkspace()">{{ currentRouteTitle() }}</button>
+  </div>
+
+  <div class="header__spacer"></div>
+
+  <!-- Screen-specific extras (e.g. Run History's schedule). -->
+  <ng-content />
+
+  <div class="header__actions">
+    @let themeLabel = (isDark() ? 'AGENT_OS.HEADER.SWITCH_TO_LIGHT' : 'AGENT_OS.HEADER.SWITCH_TO_DARK') | translate;
+    <button
+      ao-icon-button
+      class="header__theme"
+      tone="chrome"
+      [size]="21"
+      [icon]="isDark() ? 'sun' : 'moon'"
+      [label]="themeLabel"
+      [aoTooltip]="themeLabel"
+      [aoTooltipDescribes]="false"
+      (click)="toggleTheme()"
+    ></button>
+
+    <button
+      type="button"
+      class="header__user"
+      [class.header__user--open]="userMenuTrigger.isOpen()"
+      #userMenuTrigger="aoMenuTrigger"
+      [aoMenuTriggerFor]="userMenu"
+      [attr.aria-label]="userTooltipText"
+      [aoTooltip]="userTooltipText"
+      [aoTooltipDescribes]="false"
+    >
+      <span class="header__avatar" aria-hidden="true">{{ initials }}</span>
+    </button>
+  </div>
+</header>
+
+<ao-menu #userMenu [label]="'AGENT_OS.HEADER.USER_MENU' | translate">
+  <div class="identity">
+    <div class="identity__name" [title]="userDisplayName">{{ userDisplayName }}</div>
+    @if (userIdentitySecondary) {
+      <div class="identity__email" [title]="userIdentitySecondary">{{ userIdentitySecondary }}</div>
+    }
+    @if (userRoleLabel) {
+      <span class="identity__role">{{ userRoleLabel }}</span>
+    }
+  </div>
+
+  @for (item of menuBarItems; track item.key) {
+    <button ao-menu-item (click)="onMenuClick(item.key)">
+      <ao-icon [name]="item.icon" [size]="16" />
+      <span>{{ item.labelKey | translate }}</span>
+    </button>
+  }
+</ao-menu>

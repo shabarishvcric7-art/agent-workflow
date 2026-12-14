@@ -1,0 +1,171 @@
+:host {
+  display: block;
+  flex: none;
+  position: relative;
+  z-index: var(--ao-z-topbar);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-topbar-gap);
+  box-sizing: border-box;
+  height: var(--ao-topbar-height);
+  padding: 0 var(--ao-space-4h);
+  border-bottom: var(--ao-border-width) solid var(--ao-chrome-border);
+  background: var(--ao-bg-topbar);
+  color: var(--ao-chrome-fg);
+  box-shadow: var(--ao-shadow-topbar);
+}
+
+.header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-space-3);
+  min-width: 0;
+}
+
+.header__logo {
+  display: block;
+  flex: none;
+  width: auto;
+  height: var(--ao-logo-height);
+}
+
+// The screen title: the deployed app's name, which takes you back to the workspace.
+.header__title {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ao-chrome-title-fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ao-fs-210);
+  font-weight: var(--ao-fw-650);
+  letter-spacing: var(--ao-ls-title);
+  line-height: var(--ao-lh-100);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:focus-visible {
+    border-radius: var(--ao-radius-sm);
+    box-shadow: var(--ao-focus-ring-on-dark);
+    outline: none;
+  }
+}
+
+.header__spacer {
+  flex: 1;
+}
+
+.header__actions {
+  --ao-icon-btn-size: var(--ao-icon-btn-top);
+  --ao-icon-btn-radius: var(--ao-radius-top-icon);
+  display: flex;
+  align-items: center;
+  gap: var(--ao-topbar-icons-gap);
+}
+
+.header__theme {
+  --ao-icon-btn-size: var(--ao-icon-btn-theme);
+  --ao-icon-btn-radius: var(--ao-radius-md);
+}
+
+.header__user {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ao-avatar-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ao-radius-pill);
+  background: transparent;
+  color: var(--ao-chrome-fg);
+  cursor: pointer;
+
+  &:hover .header__avatar,
+  &--open .header__avatar {
+    background: var(--ao-chrome-control-bg-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring-on-dark);
+  }
+}
+
+.header__avatar {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--ao-avatar-size);
+  height: var(--ao-avatar-size);
+  border: var(--ao-border-width) solid var(--ao-avatar-border);
+  border-radius: 50%;
+  background: var(--ao-avatar-bg);
+  color: var(--ao-text-on-brand);
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-700);
+}
+
+// ── User menu content (projected into the overlay, styled in this scope) ────
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--ao-space-2) var(--ao-space-3) var(--ao-space-3);
+  border-bottom: 1px solid var(--ao-border-subtle);
+  margin-bottom: var(--ao-space-1);
+}
+
+.identity__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: var(--ao-fw-600);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity__email {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-120);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity__role {
+  margin-top: var(--ao-space-1);
+  padding: 2px var(--ao-space-2);
+  border: 1px solid var(--ao-chip-selected-border);
+  border-radius: var(--ao-radius-pill);
+  background: var(--ao-chip-selected-bg);
+  color: var(--ao-chip-selected-fg);
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-550);
+}
+
+@media (max-width: 640px) {
+  .header {
+    gap: var(--ao-space-2);
+    padding: 0 var(--ao-space-3);
+  }
+}
+
+// Narrow: the title is smaller; on a phone there is no room for it beside the logo.
+@media (max-width: 680px) {
+  .header__title {
+    font-size: var(--ao-fs-160);
+  }
+}
+
+@media (max-width: 480px) {
+  .header__title {
+    display: none;
+  }
+}

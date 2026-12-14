@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-app/
+.angular/
+__pycache__/
+*.pyc
+.env
+logs/
+data/template_config.json
+data/categories/

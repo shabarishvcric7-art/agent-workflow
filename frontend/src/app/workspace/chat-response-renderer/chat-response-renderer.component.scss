@@ -1,0 +1,124 @@
+:host {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
+.chat-renderer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+  min-width: 0;
+}
+
+.chat-renderer__chart {
+  width: 100%;
+  height: var(--ao-chart-height);
+}
+
+// A drawn Mermaid diagram (its source if it cannot be drawn), framed like the chart.
+.chat-renderer__diagram {
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+}
+
+.chat-renderer__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ao-radius-md);
+}
+
+// ── Prompt-search results ───────────────────────────────────────────────────
+.prompt-results__list {
+  display: grid;
+  gap: var(--ao-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.prompt-card__title {
+  margin: 0;
+  color: var(--ao-text-primary);
+  font-size: var(--ao-fs-130);
+  font-weight: var(--ao-fw-650);
+  line-height: var(--ao-lh-135);
+}
+
+.prompt-card__subtitle {
+  margin: 2px 0 0;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-140);
+}
+
+.prompt-card__meta,
+.prompt-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ao-space-1);
+  margin: var(--ao-space-1) 0;
+}
+
+.prompt-card__body {
+  margin: var(--ao-space-2) 0;
+  padding: var(--ao-space-2) var(--ao-space-3);
+  max-height: 160px;
+  overflow: auto;
+  border: var(--ao-border-width) solid var(--ao-border-subtle);
+  border-radius: var(--ao-radius-sm);
+  background: var(--ao-bg-sunken);
+  color: var(--ao-text-secondary);
+  font-family: var(--ao-font-mono);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-150);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// HTML artifact cards: one per page the turn created or updated; Open shows it
+// in the chat's side panel.
+.artifact-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-2);
+}
+
+.artifact-card {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-2) var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+}
+
+.artifact-card__icon {
+  color: var(--ao-text-secondary);
+}
+
+.artifact-card__open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.artifact-card__title {
+  overflow: hidden;
+  font-weight: var(--ao-fw-650);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-card__meta {
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-110);
+}

@@ -1,0 +1,258 @@
+<app-header />
+
+<div class="ws" [class.ws--artifact]="!!activeArtifact">
+  <!-- Workspaces: each is its own conversation. "New" stays pinned above the list, which scrolls on its own. -->
+  <aside class="ws__rail" aria-label="Workspaces">
+    <div class="ws__head">
+      <h2 class="ws__heading">Workspaces</h2>
+      <button ao-button variant="secondary" size="sm" type="button" class="ws__new" (click)="openCreateWorkspaceDialog()">
+        <ao-icon slot="start" name="plus" [size]="14" />New
+      </button>
+    </div>
+
+    <div class="ws__list">
+      @if (isLoadingWorkspaces) {
+        <output class="ws__loading">
+          <ao-spinner [size]="20" label="Loading workspaces" />
+          <span aria-hidden="true">Loading workspaces...</span>
+        </output>
+      } @else {
+        @for (workspace of workspaces; track workspace.id) {
+          <div class="ws__item" [class.ws__item--active]="workspace.id === activeWorkspaceId">
+            <button
+              type="button"
+              class="ws__select"
+              [attr.aria-pressed]="workspace.id === activeWorkspaceId"
+              [title]="workspace.name"
+              (click)="selectWorkspace(workspace.id)"
+            >
+              <span class="ws__name">{{ workspace.name }}</span>
+              @if (workspaceBadgeValue(workspace); as unread) {
+                <span class="ws__badge">{{ unread }}</span>
+              }
+            </button>
+
+            <button
+              ao-icon-button
+              type="button"
+              icon="more-horizontal"
+              class="ws__actions"
+              [size]="16"
+              [label]="'Actions for ' + workspace.name"
+              [aoMenuTriggerFor]="workspaceMenu"
+              (click)="selectedWorkspaceForMenu = workspace"
+            ></button>
+          </div>
+        } @empty {
+          <p class="ws__empty">No conversations yet. Ask a question to start one, or use New.</p>
+        }
+      }
+
+      <ao-menu #workspaceMenu label="Workspace actions">
+        <button ao-menu-item (click)="onWorkspaceMenuAction('edit')">
+          <ao-icon name="pencil" [size]="16" />
+          <span>Edit</span>
+        </button>
+        <button ao-menu-item [disabled]="deleteDisabled" (click)="onWorkspaceMenuAction('delete')">
+          <ao-icon name="trash" [size]="16" />
+          <span>Delete</span>
+        </button>
+      </ao-menu>
+    </div>
+  </aside>
+
+  <!-- The conversation of the active workspace. -->
+  <main class="ws__main">
+    <div class="ws__head">
+      <h2 class="ws__heading ws__title">{{ activeWorkspace?.name || 'Select Workspace' }}</h2>
+      <ao-chip class="ws__status" [tone]="connectionStatus === 'connected' ? 'success' : connectionStatus === 'connecting' ? 'warning' : 'neutral'">
+        {{ connectionStatus === 'connected' ? 'Ready' : connectionStatus === 'connecting' ? 'Connecting…' : 'Idle' }}
+      </ao-chip>
+    </div>
+
+    <ao-chat-shell
+      placeholder="Type your message (Shift+Enter for new line)"
+      sendLabel="Send message"
+      stopLabel="Stop response"
+      conversationLabel="Conversation"
+      [(value)]="messageInput"
+      [sendDisabled]="isSendDisabled"
+      [busy]="isSending"
+      [inputDisabled]="isSending || isCreatingWorkspace"
+      (send)="sendMessage()"
+      (stop)="stopRun()"
+    >
+      <!-- A message an artifact page proposed: nothing is sent until the user presses Send. -->
+      @if (pendingArtifactMessage; as pending) {
+        <div slot="banner" class="ws__artifact-pending" role="status">
+          <ao-icon name="layout-dashboard" [size]="16" />
+          <span class="ws__artifact-pending-text">
+            <span class="ws__artifact-pending-from">From {{ pending.title || 'artifact' }}:</span>
+            {{ pending.text }}
+          </span>
+          <button ao-button variant="primary" size="sm" type="button" [disabled]="isSending || !activeWorkspace" (click)="sendPendingArtifactMessage()">
+            <ao-icon slot="start" name="send" [size]="13" />Send
+          </button>
+          <button ao-button variant="secondary" size="sm" type="button" (click)="discardPendingArtifactMessage()">Discard</button>
+        </div>
+      }
+      <!-- Files are uploaded ahead of the message, under the workspace's scope key. -->
+      @if (attachmentsEnabled) {
+        <app-chat-attachments
+          slot="banner"
+          [scopeKey]="attachmentScopeKey"
+          [projectId]="projectId"
+          [disabled]="isSending"
+          (uploadingChange)="isUploadingAttachments = $event"
+        />
+      }
+      @if (attachmentsEnabled) {
+        <button
+          slot="tools"
+          ao-icon-button
+          type="button"
+          icon="plus"
+          label="Attach files"
+          [aoTooltip]="attachmentsFull ? 'Attachment limit reached' : 'Attach files'"
+          [disabled]="!canAttachFiles"
+          (click)="openAttachmentPicker()"
+        ></button>
+      }
+
+      @if (isLoadingMessages) {
+        <output class="ws__loading ws__loading--thread">
+          <ao-spinner [size]="24" label="Loading chat history" />
+          <span aria-hidden="true">Loading chat history...</span>
+        </output>
+      } @else {
+        @for (message of messages; track message.id) {
+          <div class="ao-chat-msg" [class.ao-chat-msg--user]="message.author === 'user'">
+            <!-- Live agent run trace: reasoning, plan checklist, tools used. Above the answer, not inside it: it is
+                 how the answer was reached, not part of the answer. -->
+            @if (message.author === 'assistant' && hasTrace(message)) {
+              <app-chat-thinking-todos
+                class="ws__thinking"
+                [thinkingText]="message.thinkingText || ''"
+                [todos]="message.todos || []"
+                [toolCalls]="message.toolCalls || []"
+                [lanes]="message.lanes || []"
+                [streaming]="!!message.streaming"
+              />
+            }
+
+            @if (message.author === 'user') {
+              <div class="ao-chat-reply">{{ message.text }}</div>
+            } @else {
+              <!-- Placeholder lines while an answer is still forming with nothing to show. -->
+              @if (isAwaitingResponse(message)) {
+                <output class="ao-chat-reply ao-chat-reply--wide" aria-label="Waiting for the answer">
+                  <span class="ao-skeleton ws__line"></span>
+                  <span class="ao-skeleton ws__line ws__line--short"></span>
+                </output>
+              }
+
+              <!-- The workflow's supervisor ended its turn with a question; the next message answers it. -->
+              @if (message.ask) {
+                <ao-chip class="ws__ask-label" tone="info">Question from the supervisor</ao-chip>
+              }
+
+              @if (message.text || message.response || message.promptResults || message.liveArtifacts?.length) {
+                @if (message.isError) {
+                  <p class="ao-chat-error" role="alert">{{ message.text }}</p>
+                } @else {
+                  <div class="ao-chat-reply ao-chat-reply--wide">
+                    <app-chat-response-renderer
+                      [response]="message.response ?? null"
+                      [fallbackText]="message.text"
+                      [promptResults]="message.promptResults ?? null"
+                      [liveArtifacts]="message.liveArtifacts ?? null"
+                      (openArtifact)="openArtifactPanel($event)"
+                    />
+                  </div>
+                }
+              }
+            }
+
+            <!-- The question's options: pressing one sends it as the answer; typing one works too. -->
+            @if (message.author === 'assistant' && message.ask?.options?.length) {
+              <div class="ws__ask-options" role="group" aria-label="Answers to choose from">
+                @for (option of message.ask?.options ?? []; track $index) {
+                  <button
+                    ao-button
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    [disabled]="!canAnswerAsk(message)"
+                    (click)="answerAsk(message, option)"
+                  >{{ option }}</button>
+                }
+              </div>
+              @if (canAnswerAsk(message)) {
+                <p class="ws__ask-hint">Choose an answer, or type your own.</p>
+              }
+            }
+
+            <!-- Platform warnings about the run, never written by the model. -->
+            @if (message.notices?.length) {
+              <ul class="ws__notices" role="status">
+                @for (notice of message.notices ?? []; track $index) {
+                  <li class="ws__notice"><ao-icon name="alert-triangle" [size]="14" />{{ notice.text }}</li>
+                }
+              </ul>
+            }
+
+            <div class="ao-chat-meta ws__meta">
+              <span>{{ formatTimestamp(message.timestamp) }}</span>
+              @if (message.usage) {
+                <span title="Token usage for this turn">· {{ usageText(message) }}</span>
+              }
+              <!-- User messages never stream, so !streaming covers both authors. -->
+              @if (message.text && !message.streaming) {
+                <button
+                  ao-icon-button
+                  type="button"
+                  class="ws__copy"
+                  [icon]="copiedMessageId === message.id ? 'check' : 'copy'"
+                  [size]="14"
+                  [label]="copiedMessageId === message.id ? 'Copied' : 'Copy message'"
+                  [aoTooltip]="copiedMessageId === message.id ? 'Copied' : 'Copy message'"
+                  (click)="copyMessage(message)"
+                ></button>
+              }
+            </div>
+          </div>
+        }
+
+        @if (!messages.length && !isSending) {
+          <div class="ao-chat-empty">
+            <strong>No messages yet</strong>
+            <span>No messages available for this workspace.</span>
+          </div>
+        }
+
+        <!-- Placeholder lines before the first agent entry exists. -->
+        @if (isSending && streamingAssistantMessageId === null) {
+          <div class="ao-chat-msg">
+            <output class="ao-chat-reply ao-chat-reply--wide" aria-label="Waiting for the answer">
+              <span class="ao-skeleton ws__line"></span>
+              <span class="ao-skeleton ws__line ws__line--short"></span>
+            </output>
+          </div>
+        }
+      }
+    </ao-chat-shell>
+  </main>
+
+  <!-- The HTML artifact the user opened (or the turn just made), beside the chat. -->
+  @if (activeArtifact; as artifact) {
+    <aside class="ws__artifact" aria-label="Artifact">
+      <app-artifact-viewer
+        closable
+        [artifactId]="artifact.artifact_id"
+        [version]="artifact.version"
+        (message)="onArtifactMessage($event)"
+        (closed)="closeArtifactPanel()"
+      />
+    </aside>
+  }
+</div>
