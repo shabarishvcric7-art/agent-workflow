@@ -1,0 +1,166 @@
+stages:
+  - version
+  - build
+  - deploy
+  - push
+  - tag
+  - summary
+
+variables:
+  IMAGE_NAME: "agentos_ui"
+  # ACR repo path. NOT renamed with the rest of Kivor -> AOS: renaming an ACR
+# repo means re-pushing every tag under the new path and repointing every
+# manifest in lockstep. Tracked separately.
+  IMAGE_REPOSITORY: "kivor/ra/dev/v2"
+  GIT_STRATEGY: fetch
+  GIT_DEPTH: "0"
+
+generate_version:
+  stage: version
+  script:
+    - git fetch --tags
+    - |
+      LATEST_TAG=$(git tag --sort=-v:refname | grep -E "^v${BASE_VERSION//./\\.}\.[0-9]+$" | head -n 1 || true)
+      if [ -z "$LATEST_TAG" ]; then
+        NEW_TAG="v${BASE_VERSION}.1"
+        LATEST_TAG="none"
+      else
+        MAJOR=$(echo "$LATEST_TAG" | sed 's/v//' | cut -d. -f1)
+        MINOR=$(echo "$LATEST_TAG" | sed 's/v//' | cut -d. -f2)
+        PATCH=<PLACEHOLDER>
+        BUILD=$(echo "$LATEST_TAG" | sed 's/v//' | cut -d. -f4)
+        NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}.$((BUILD + 1))"
+      fi
+      echo "NEW_TAG=$NEW_TAG"       >> build.env
+      echo "LATEST_TAG=$LATEST_TAG" >> build.env
+      echo "Previous tag : $LATEST_TAG"
+      echo "New tag      : $NEW_TAG"
+    - cat build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+  only:
+    - preprod
+
+docker_build:
+  stage: build
+  needs:
+    - job: generate_version
+      artifacts: true
+  script:
+    - echo "ACR_LOGIN_SERVER = $ACR_LOGIN_SERVER"
+    - echo "IMAGE_REPOSITORY = $IMAGE_REPOSITORY"
+    - echo "IMAGE_NAME       = $IMAGE_NAME"
+    - echo "NEW_TAG          = $NEW_TAG"
+    - echo "Building  →  $ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:$NEW_TAG"
+    - docker build -f Dockerfile-webapp -t "$ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:$NEW_TAG" -t "$ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:latest" .
+    - echo "Docker build complete"
+  only:
+    - preprod
+
+update_manifests:
+  stage: deploy
+  needs:
+    - job: generate_version
+      artifacts: true
+    - job: docker_build
+  variables:
+    MANIFEST_REPO: "kivorproduct/customer-implementations/rockwell/aksmanifestfiles"
+    MANIFEST_BRANCH: "develop"
+    DEPLOYMENT_FILE: "aos-core/agent-builder-web/deployment.yml"
+  script:
+    - git config --global user.email "ci-bot@gitlab.local"
+    - git config --global user.name  "GitLab CI Bot"
+    - rm -rf manifests-repo
+    - echo "Cloning $MANIFEST_REPO ($MANIFEST_BRANCH)…"
+    - git clone --branch "$MANIFEST_BRANCH" --single-branch
+        "https://oauth2:${MANIFEST_REPO_TOKEN}@${CI_SERVER_HOST}/${MANIFEST_REPO}.git"
+        manifests-repo
+    - |
+      cd manifests-repo
+      if [ ! -f "$DEPLOYMENT_FILE" ]; then
+        echo "ERROR: expected manifest not found: $DEPLOYMENT_FILE"
+        exit 1
+      fi
+      echo "Bumping agentos_ui image tag → $NEW_TAG"
+      sed -i -E "s|(image:[[:space:]]*[^[:space:]]*agentos_ui:)[^[:space:]]+|\1${NEW_TAG}|" \
+        "$DEPLOYMENT_FILE"
+      echo "Resulting image line:"
+      grep -nE "image:.*agentos_ui:" "$DEPLOYMENT_FILE"
+      git add "$DEPLOYMENT_FILE"
+      if git diff --cached --quiet; then
+        echo "Image tag already $NEW_TAG — nothing to commit."
+      else
+        git commit -m "ci: bump agentos_ui image to ${NEW_TAG}"
+        git push origin "$MANIFEST_BRANCH"
+        echo "Manifest updated to $NEW_TAG on $MANIFEST_BRANCH"
+      fi
+  only:
+    - preprod
+
+push_to_acr:
+  stage: push
+  needs:
+    - job: generate_version
+      artifacts: true
+    - job: docker_build
+    - job: update_manifests
+  script:
+    - docker login "$ACR_LOGIN_SERVER" -u "$ACR_USERNAME" -p "$ACR_PASSWORD"
+    - docker push "$ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:$NEW_TAG"
+    - docker push "$ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:latest"
+    - echo "ACR push complete"
+  only:
+    - preprod
+
+create_git_tag:
+  stage: tag
+  needs:
+    - job: generate_version
+      artifacts: true
+    - job: push_to_acr
+  script:
+    - git config user.email "ci-bot@gitlab.local"
+    - git config user.name  "GitLab CI Bot"
+    - git remote set-url origin "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+    - |
+      COMMIT_MSG="ci(release): $NEW_TAG
+      - Image    : $ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:$NEW_TAG
+      - Branch   : $CI_COMMIT_BRANCH
+      - Commit   : $CI_COMMIT_SHORT_SHA
+      - Author   : $CI_COMMIT_AUTHOR
+      - Pipeline : $CI_PIPELINE_URL"
+    - git tag -a "$NEW_TAG" -m "$COMMIT_MSG"
+    - git push origin "$NEW_TAG"
+    - echo "Git tag $NEW_TAG pushed to origin"
+  only:
+    - preprod
+
+#summary
+pipeline_summary:
+  stage: summary
+  needs:
+    - job: generate_version
+      artifacts: true
+    - job: push_to_acr
+  script:
+    - |
+      echo "╔══════════════════════════════════════════════════════╗"
+      echo "║              CI/CD  PIPELINE  SUMMARY                ║"
+      echo "╠══════════════════════════════════════════════════════╣"
+      echo "║  Repo      : $CI_PROJECT_NAME"
+      echo "║  Branch    : $CI_COMMIT_BRANCH"
+      echo "║  Commit    : $CI_COMMIT_SHORT_SHA"
+      echo "║  Author    : $CI_COMMIT_AUTHOR"
+      echo "╠══════════════════════════════════════════════════════╣"
+      echo "║  Prev tag  : $LATEST_TAG"
+      echo "║  New tag   : $NEW_TAG"
+      echo "╠══════════════════════════════════════════════════════╣"
+      echo "║  ACR image : $ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:$NEW_TAG"
+      echo "║  Also      : $ACR_LOGIN_SERVER/$IMAGE_REPOSITORY/$IMAGE_NAME:latest"
+      echo "╠══════════════════════════════════════════════════════╣"
+      echo "║  Pipeline  : $CI_PIPELINE_URL"
+      echo "╚══════════════════════════════════════════════════════╝"
+  only:
+    - preprod
+  when: always

@@ -1,0 +1,62 @@
+{
+  "contract_version": 1,
+  "about": "Runtime profile every AgentOS surface must build an agent with. One identical copy lives in agentbuilder-be, in the standalone app template and in execution-engine; a test in each computes the profile from the code that actually runs and compares it with this file. Change this file in all copies in the same change, or the tests fail.",
+  "profile": {
+    "model_call_limit": 75,
+    "tool_retry": {
+      "max_retries": 2,
+      "retry_on": "transport_errors_only"
+    },
+    "circuit_breaker": {
+      "identical_failures": 3,
+      "reads_block_content": true
+    },
+    "tool_error_source": "mcp_is_error_and_message_status",
+    "tool_schema": "full_json_schema",
+    "tool_result_store": {
+      "enabled": true,
+      "clamp_chars": 40000,
+      "preview_chars": 12000,
+      "reader_tool": "read_tool_output"
+    },
+    "reasoning_effort": {
+      "deep_tier": "high",
+      "other": "BASIC_TIER_REASONING_EFFORT or medium"
+    },
+    "max_output_tokens": "<PLACEHOLDER>",
+    "summarize_trigger": "0.8 * (context_window - reserved_output_tokens)",
+    "gateway_retry": "multiplexer",
+    "skills": true,
+    "memory_recall_tool": true,
+    "context_guard": {
+      "enabled": true,
+      "replaces_library_summarizer": true,
+      "threshold_share": 0.8,
+      "summary_keep_tail": 4,
+      "window": "routed_model",
+      "ending": "error_path"
+    }
+  },
+  "declared_differences": {
+    "chat": {},
+    "workflow_member": {},
+    "standalone": {},
+    "event_step": {
+      "memory_recall_tool": false,
+      "tool_result_store": {
+        "enabled": true,
+        "clamp_chars": 100000,
+        "preview_chars": 40000,
+        "reader_tool": "read_tool_output"
+      },
+      "context_guard": {
+        "enabled": true,
+        "replaces_library_summarizer": true,
+        "threshold_share": 0.8,
+        "summary_keep_tail": 4,
+        "window": "routed_model",
+        "ending": "engine_stop:context_limit"
+      }
+    }
+  }
+}

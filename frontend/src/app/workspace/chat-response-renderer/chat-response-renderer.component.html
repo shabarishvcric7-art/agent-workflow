@@ -1,0 +1,94 @@
+<div class="chat-renderer">
+  @if (textMarkdown) {
+    <app-markdown-renderer [data]="textMarkdown" />
+  }
+
+  @if (chartOptions) {
+    <div echarts [options]="chartOptions" [theme]="chartTheme()" [merge]="chartMerge" class="chat-renderer__chart"></div>
+  }
+
+  @if (diagramSource) {
+    <app-diagram-renderer class="chat-renderer__diagram" [source]="diagramSource" />
+  }
+
+  @if (imageSrc) {
+    <img class="chat-renderer__image" [src]="imageSrc" alt="Agent response" loading="lazy" />
+  }
+
+  @if (graphOptions) {
+    <div echarts [options]="graphOptions" [theme]="chartTheme()" [merge]="chartMerge" class="chat-renderer__chart"></div>
+  }
+
+  @if (artifactCards.length) {
+    <div class="artifact-cards">
+      @for (card of artifactCards; track card.artifact_id) {
+        <div class="artifact-card">
+          <ao-icon class="artifact-card__icon" name="layout-dashboard" [size]="18" />
+          <button type="button" class="artifact-card__open" [title]="'Open ' + (card.title || 'artifact')" (click)="openArtifact.emit(card)">
+            <span class="artifact-card__title">{{ card.title || 'Artifact' }}</span>
+            <span class="artifact-card__meta">Interactive page · v{{ card.version }}</span>
+          </button>
+          <button ao-button size="sm" variant="secondary" type="button" (click)="openArtifact.emit(card)">Open</button>
+          <button ao-button size="sm" variant="secondary" type="button" title="Open in new tab" (click)="openArtifactInNewTab(card)">
+            <ao-icon slot="start" name="external-link" [size]="13" />New tab
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (promptResults) {
+    <div class="prompt-results">
+      @if (promptResults.length === 0) {
+        <ao-empty-state
+          class="prompt-results__empty"
+          title="No prompts found"
+          message="No prompts found matching your search. Try different keywords."
+        />
+      }
+
+      @if (promptCards.length > 0) {
+        <div class="prompt-results__list">
+          @for (card of promptCards; track card.id) {
+            <ao-card class="prompt-card">
+              <div slot="header" class="prompt-card__header">
+                <h4 class="prompt-card__title">{{ card.prompt.title }}</h4>
+                @if (card.prompt.description) {
+                  <p class="prompt-card__subtitle">{{ card.prompt.description }}</p>
+                }
+              </div>
+
+              @if (card.badges.length) {
+                <div class="prompt-card__meta">
+                  @for (badge of card.badges; track badge.value) {
+                    <ao-chip [tone]="badge.tone">{{ badge.value }}</ao-chip>
+                  }
+                </div>
+              }
+
+              @if (card.prompt.prompt) {
+                <pre class="prompt-card__body">{{ card.prompt.prompt }}</pre>
+              }
+
+              @if (card.tags.length) {
+                <div class="prompt-card__tags">
+                  @for (tag of card.tags; track tag) {
+                    <ao-chip>{{ '# ' + tag }}</ao-chip>
+                  }
+                </div>
+              }
+
+              @if (card.prompt.prompt) {
+                <div slot="footer">
+                  <button ao-button size="sm" variant="secondary" type="button" (click)="copyPrompt(card.prompt.prompt)">
+                    <ao-icon slot="start" name="copy" [size]="13" />Copy
+                  </button>
+                </div>
+              }
+            </ao-card>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

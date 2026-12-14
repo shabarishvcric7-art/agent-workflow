@@ -1,0 +1,789 @@
+{
+  "INTRO": {
+    "TEXT": "Welcome to the WTUI Seed application!",
+    "TAB_TEXT": "Select the tab you want to visit!"
+  },
+  "INFO": {
+    "TEXT": "This is a demo version of the Web Tech UI Toolkit seed application. This app serves as an example of adopter usage of components from the toolkit. Feel free to play with and explore how the toolkit works!",
+    "LINKS": "Useful links",
+    "ISSUE": "If you find any problems or issues, do not hesitate to report them in our Jira Backlog or contact the team!",
+    "DOC": "Visit our documentation here!",
+    "BACKLOG": "See our project backlog in Jira",
+    "REPOS": {
+      "PROJECT": "See WTUI Toolkit DEV Project in Gitlab",
+      "COMPONENTS": "See components package in Gitlab",
+      "SCHEMATICS": "See schematics package in Gitlab",
+      "SEED": "See Seed App repo in Gitlab",
+      "COMMON": "Common Utils Package @ Gitlab",
+      "FORM": "Form System Package @ Gitlab",
+      "GRID": "Grid Package @ Gitlab",
+      "DASHBOARD": "Dashboard Controls Package @ Gitlab",
+      "NAVIGATION": "Navigation Package @ Gitlab",
+      "TESTING": "Testing Package @ Gitlab"
+    }
+  },
+  "HELP": {
+    "FIRST_TEXT": "It seems that you have found yourself at the help page.",
+    "SECOND_TEXT": "Here are some information about the seed application structure and what it contains:",
+    "CONTENTS": "The following is a list of the tabs which the Seed Application provide:",
+    "ACTIONS": "The other possibilities are actions that are in the top right corner of the application:",
+    "DESCRIPTIONS": {
+      "HOME": "The home page of the app",
+      "TOOLKIT": "This tab contains dynamic collection of all toolkit components where you can select any component page with basic example",
+      "FORM": "This tab showcases more complex example of form behavior with Toolkit components",
+      "GRID": "This tab showcases more complex example of AG Grid usage with Toolkit components on the inside",
+      "TREE": "This tab showcases more complex example of tree component usage",
+      "BACKEND": "This tab showcases a complex example of connection between toolkit component and backend server",
+      "INFO": "Button that redirect to page with useful information about the seed app and some links to other resources",
+      "HELP": "Button that redirect to page with useful information about using the seed app",
+      "THEMES": "Button with popup menu that allows to switch between light and dark theme",
+      "LANGUAGE": "Button with popup menu that allows to translate content to selected language (english, czech)"
+    }
+  },
+  "FORM": {
+    "HEADLINE": "Metal Band Creator!",
+    "BIOGRAPHY": "Show biography field",
+    "ACTIVITY": {
+      "FALSE": "not heavy",
+      "TRUE": "brutally heavy!"
+    },
+    "SELECT": {
+      "HEAVY": "Heavy metal",
+      "THRASH": "Thrash metal",
+      "DEATH": "Death metal",
+      "BLACK": "Black metal",
+      "POWER": "Power metal",
+      "HINT": "Choose your genre",
+      "LABEL": "&Genre"
+    },
+    "RADIO": {
+      "0": "0 guitars",
+      "1": "1 guitar",
+      "2": "2 guitars",
+      "3": "3 guitars"
+    },
+    "ERR": {
+      "REQ": "You won't be metal enough if you don't fill this field!",
+      "MIN": "You can't have less than 0 fans, that would be too much underground!"
+    },
+    "INPUT": {
+      "HINT": "Choose a truly heavy name!",
+      "LABEL": "&Band Name"
+    },
+    "CHECKBOX": {
+      "LABEL": "&Legendary Status"
+    },
+    "MULTILINE": {
+      "HINT": "Write your own heavy biography!",
+      "LABEL": "&Biography"
+    },
+    "BUTTON": {
+      "SUBMIT": "Submit",
+      "RESET": "Reset"
+    },
+    "SPINNER_INPUT": {
+      "HINT": "Set the number of your band's fans!",
+      "LABEL": "&Number of Fans"
+    },
+    "IP": {
+      "HINT": "Choose IP address of your band's website!",
+      "LABEL": "&Website"
+    }
+  },
+  "TREE": {
+    "HEAD": "Tree",
+    "SETTINGS": "Tree Settings",
+    "CHECKBOX": "Expand on caret",
+    "NODES": {
+      "HEAD": "Black Metal Bands",
+      "EU": {
+        "HEAD": "Europe",
+        "BANDS": {
+          "DARKTHRONE": {
+            "NAME": "Darkthrone",
+            "ALBUMS": {
+              "BLAZE": {
+                "TITLE": "A Blaze in the Northern Sky",
+                "SONGS": {
+                  "KATHAARIAN": "Kathaarian Life Code",
+                  "HORNS": "In the Shadow of the Horns",
+                  "BELIAL": "Paragon Belial",
+                  "WINDS": "Where Cold Winds Blow",
+                  "WINTER": "The Pagan Winter"
+                }
+              },
+              "UNDER": "Under a Funeral Moon"
+            }
+          },
+          "DARKSPACE": {
+            "NAME": "Darkspace",
+            "ALBUMS": {
+              "I": "Dark Space I",
+              "II": "Dark Space II",
+              "III": "Dark Space III",
+              "IIII": "Dark Space III I"
+            }
+          }
+        }
+      },
+      "NA": {
+        "HEAD": "North America",
+        "BANDS": {
+          "NACHT": {
+            "NAME": "Nachtmystium",
+            "ALBUMS": {
+              "DEMISE": "Demise",
+              "INSTINCT": "Instinct: Decay",
+              "SILENCING": "Silencing Machine",
+              "WORLD": "The World We Left Behind"
+            }
+          },
+          "LEVIATHAN": {
+            "NAME": "Leviathan",
+            "ALBUMS": {
+              "SILHOUETTE": "A Silhouette in Splinters",
+              "CONSPIRACY": "Massive Conspiracy Against All Life",
+              "SCAR": "Scar Sighted"
+            }
+          }
+        }
+      },
+      "AN": {
+        "ANTARCTICA": "Antarctica",
+        "BANDS": {
+          "NONE": "[none]"
+        }
+      }
+    }
+  },
+  "CAT_TREE": {
+    "HEAD": "Category Tree",
+    "GBR": {
+      "HEAD": "The Great Britain",
+      "BANDS": {
+        "MAIDEN": "Iron Maiden",
+        "JUDAS": "Judas Priest"
+      }
+    },
+    "DEU": {
+      "HEAD": "Germany",
+      "BANDS": {
+        "ACCEPT": "Accept"
+      }
+    },
+    "USA": {
+      "HEAD": "The United States of America",
+      "BANDS": {
+        "CANNIBAL": "Cannibal Corpse",
+        "SIX_FEET": "Six Feet Under"
+      }
+    },
+    "CAN": {
+      "HEAD": "Canada",
+      "BANDS": {
+        "KATAKLYSM": "Kataklysm"
+      }
+    },
+    "CZE": {
+      "HEAD": "The Czech Republic",
+      "BANDS": {
+        "KRABATHOR": "Krabathor",
+        "HYPNOS": "Hypnos",
+        "FLESHLESS": "Fleshless"
+      }
+    },
+    "POL": {
+      "HEAD": "Poland",
+      "BANDS": {
+        "VADER": "Vader"
+      }
+    },
+    "ASYNC": {
+      "METAL": "Async Metal",
+      "COUNTRY": "Async Country",
+      "BAND_1": "Async Band",
+      "BAND_2": "Another Async Band"
+    }
+  },
+  "NAV_BAR": {
+    "TITLE": "WTUI Seed Application",
+    "ACTIONS": {
+      "LANG": "Change Language",
+      "INFO": "App Information",
+      "HELP": "Help",
+      "THEMES": "Change Theme"
+    },
+    "TABS": {
+      "HOME": "Home",
+      "FORM": "Form",
+      "GRID": "Grid",
+      "TREE": "Tree",
+      "TOOLKIT": "Toolkit Map",
+      "BACKEND_INTEGRATION": "Backend Integration"
+    },
+    "LANG": {
+      "CZ": "Czech",
+      "EN": "English"
+    },
+    "THEME": {
+      "LIGHT": "Light",
+      "DARK": "Dark"
+    }
+  },
+  "GRID": {
+    "HEADERS": {
+      "NAME": "Band Name",
+      "GENRE": "Genre",
+      "ACTIVE": "Still Active",
+      "FORMED": "Formed",
+      "BEST_ALBUM": "Best Album",
+      "ALBUM_NAME": "Album",
+      "ALBUM_YEAR": "Year",
+      "RATING": "Rating",
+      "ORIGIN": "From"
+    },
+    "BANDS": {
+      "MASTERS": "Master's Hammer",
+      "MANIAC": "Maniac Butcher",
+      "KARPAT": "<PLACEHOLDER>",
+      "MATER": "Mater Monstifera",
+      "ALGOR": "Algor",
+      "ROOT": "Root",
+      "CULT": "Cult of Fire",
+      "KARMA": "Death Karma",
+      "ZLO": "Evil",
+      "LAIR": "Bloody Lair",
+      "ECLIPSE": "Mysterious Eclipse",
+      "DEBUSTROL": "Debustrol",
+      "HELLOCAUSTOR": "Hellocaustor",
+      "WFW": "War for War",
+      "QUERCUS": "Quercus",
+      "STINY": "Shadows of Flames",
+      "UMBRTKA": "Umbrtka",
+      "TROLLECH": "Trolling",
+      "DORATH": "Ador Dorath",
+      "DISSOLVING": "Dissolving of Prodigy",
+      "KROLOK": "Krolok",
+      "KORIUM": "Korium",
+      "EVIL": "Evil"
+    },
+    "GENRES": {
+      "BLACK": "black metal",
+      "AVANT_BLACK": "avantgarde (black metal)",
+      "BLACK_GOTHIC": "black / gothic metal",
+      "DARK": "dark metal",
+      "DEATH_BLACK": "death / black metal",
+      "MELO_BLACK": "melodic black metal",
+      "DOOM": "doom metal",
+      "FUNERAL": "funeral doom metal",
+      "INDUS": "industrial metal",
+      "PAGAN_BLACK": "pagan black metal",
+      "THRASH": "thrash metal"
+    },
+    "RATING": {
+      "AWESOME": "awesome",
+      "GOOD": "good",
+      "AVERAGE": "average",
+      "BAD": "bad",
+      "GARBAGE": "garbage"
+    },
+    "ALBUMS": {
+      "RITUAL": "Ritual",
+      "KREV": "Black Blood",
+      "KARPAT": "<PLACEHOLDER>",
+      "ZROZEN": "Born from Sin",
+      "UDER": "Strike of Pagan Wrath",
+      "BOOK": "The Book",
+      "TRUMVIRAT": "Triumvirate",
+      "BURIAL": "The History of Death & Burial Rituals Part I",
+      "SIGNUM": "Signum Diabolicum",
+      "VZESTUP": "Rise of Evil",
+      "HELL": "Hell of Pain",
+      "VYHLAZENI": "Annihilation",
+      "ATTACK": "Bestial Thrash Attack",
+      "VEZ": "Tower of Death",
+      "HEART": "Heart with Bread",
+      "KOMOR": "Dead Chamber",
+      "IVO": "IVO",
+      "SKRYTI": "Hidden in Fog",
+      "DORATH": "Adon Nin Edeleth Ador Dorath",
+      "STVANICE": "Hunt",
+      "RUINS": "Flying Above Ancient Ruins",
+      "KOMNAT": "Into Chambers of Eternal Winter",
+      "LEGENDA": "Legend of Untamed Elements"
+    }
+  },
+  "OVERVIEW": {
+    "MAIN_DETAIL": {
+      "OVERVIEW_ITEM": "Device overview",
+      "FORM_ITEM": "Device form"
+    },
+    "FORM": {
+      "MODEL": {
+        "LABEL": "Model",
+        "HINT": "Catalog model number."
+      },
+      "NAME": {
+        "LABEL": "Name",
+        "HINT": "Fill in the device name."
+      },
+      "IP": {
+        "LABEL": "IP Address",
+        "HINT": "Device network identification."
+      },
+      "FIRMWARE": {
+        "LABEL": "Firmware version"
+      },
+      "MAC": {
+        "LABEL": "Ethernet Address (MAC)",
+        "HINT": "Device unique address."
+      },
+      "ERR": {
+        "REQ": "This field is required!"
+      },
+      "BUTTON": {
+        "SUBMIT": "Submit"
+      }
+    }
+  },
+  "MAP": {
+    "TOOLKIT": "WTUI Toolkit",
+    "SEARCH_LABEL": "Search Component",
+    "BUTTONS_BUNDLE": "Buttons",
+    "COMMON_UTILS_BUNDLE": "Common Utils",
+    "COMMON_VIEWS_BUNDLE": "Common Views",
+    "CONTENT_RENDERING_BUNDLE": "Content rendering",
+    "DASHBOARD_CONTROLS_BUNDLE": "Dashboard Controls",
+    "EXPERIMENTAL_BUNDLE": "Experimental",
+    "FORM_SYSTEM_BUNDLE": "Form System",
+    "GRID_BUNDLE": "Grid",
+    "INDICATORS_BUNDLE": "Indicators",
+    "LAYOUT_BUNDLE": "Layout",
+    "LISTS_BUNDLE": "Lists",
+    "NAVIGATION_BUNDLE": "Navigation",
+    "POPUPS_BUNDLE": "Popups",
+    "BUTTONS": {
+      "BADGE": "Badge",
+      "BUTTON_BASIC": "Basic Button",
+      "BUTTON_FAB": "Fab Button",
+      "BUTTON_ICON": "Icon Button",
+      "BUTTON_ICON_LABEL": "Icon Label Button",
+      "BUTTON_LEGACY": "Legacy Button",
+      "BUTTON_MAIN": "Main Button",
+      "BUTTON_MINI_FAB": "Mini Fab Button",
+      "BUTTON_OUTLINED": "Outlined Button",
+      "BUTTON_RAISED": "Raised Button",
+      "BUTTON_TEXT": "Text Button",
+      "BUTTON_TOGGLE": "Button Toggle",
+      "BUTTON_TOGGLE_MULTI": "Button Multi Toggle",
+      "BUTTON_TOGGLE_OUTLINED": "Outlined Button Toggle",
+      "BUTTON_TOGGLE_OUTLINED_MULTI": "Outlined Button Multi Toggle",
+      "CHIP": "Chip",
+      "CHIP_LIST": "Chip list"
+    },
+    "COMMON_UTILS": {
+      "DIVIDER": "Divider",
+      "IMAGE": "Image",
+      "LABEL_CONTAINER": "Label Container",
+      "RESPONSIVE_LIST": "Responsive List",
+      "STATIC_TEXT": "Static Text",
+      "STATUS_ICON": "Status Icon",
+      "TOOLTIP": "Tooltip"
+    },
+    "COMMON_VIEWS": {
+      "DATA_ITEM_BROWSER": "Data Item Browser",
+      "DATA_TABLE": "Data table",
+      "FLYOUT_DATA_ITEM_BROWSER": "Flyout Data Item Browser",
+      "INPUT_FLYOUT_DIB": "Input Flyout DIB",
+      "MAIN_DETAIL": "Main Detail",
+      "MAIN_DETAIL_CONTENT": "Main Detail Content",
+      "OVERVIEW": "Overview",
+      "STEPPER": "Stepper"
+    },
+    "CONTENT_RENDERING": {
+      "CONTENT_PROJECTION": "Content Projection",
+      "EMPTY_STATE": "Empty State"
+    },
+    "DASHBOARD_CONTROLS": {
+      "GAUGE_HORIZONTAL": "Horizontal Gauge",
+      "GAUGE_RADIAL": "Radial Gauge",
+      "GAUGE_VERTICAL": "Vertical Gauge",
+      "NUMERIC_DISPLAY": "Numeric Display"
+    },
+    "EXPERIMENTAL": {
+      "COLOR_PICKER_PALETTE": "Palette Color Picker",
+      "COLOR_PICKER_STANDARD": "Standard Color Picker",
+      "ICON_PICKER": "Icon Picker",
+      "INDICATOR": "Indicator",
+      "PRODUCT_HEADER": "Product Header"
+    },
+    "FORM_SYSTEM": {
+      "ACTIVITY_STATUS": "Activity Status",
+      "CHECKBOX": "Checkbox",
+      "CHECKBOX_TREE": "Checkbox Tree",
+      "DATE_PICKER": "Date Picker",
+      "SELECT": "Select",
+      "DYNAMIC_FORM": "Dynamic Form",
+      "ERROR_MESSAGE": "Error Message",
+      "FILE_INPUT": "File Input",
+      "FORM": "Form",
+      "INPUT": "Input",
+      "IP_ADDRESS": "IP Input",
+      "MESSAGE_INPUT": "Message Input",
+      "MULTI_LINE_TEXT_INPUT": "Multiline Text Input",
+      "MULTI_SELECTOR_INPUT": "Multi Selector Input",
+      "PRIVATE_IP_ADDRESS": "Private IP Address",
+      "RADIO_BUTTON": "Radio Button",
+      "SEARCH": "Search Input",
+      "SLIDE_TOGGLE": "Slide Toggle",
+      "SPINNER_INPUT": "Spinner Input",
+      "TIME_INPUT": "Time Input",
+      "VERSION_INPUT": "Version Input"
+    },
+    "GRID": {
+      "COMMON_GRID": "Common Grid",
+      "FORM_GRID": "Form Grid"
+    },
+    "INDICATORS": {
+      "BADGE": "Badge",
+      "LOADING_SPINNER": "Loading spinner",
+      "PROGRESS_BAR": "Progress Bar"
+    },
+    "LAYOUT": {
+      "ACCORDION": "Accordion",
+      "ACCORDION_ITEM": "Accordion Item",
+      "CARD": "Card",
+      "PAGINATION": "Pagination",
+      "PANEL": "Panel",
+      "RESIZE_BAR": "Resize Bar"
+    },
+    "LISTS": {
+      "CARD_COLLECTION": "Card collection",
+      "CATEGORY_TREE": "Category Tree",
+      "LIST": "List",
+      "TREE": "Tree"
+    },
+    "NAVIGATION": {
+      "ACTION_BAR": "Action Bar",
+      "BREADCRUMB": "Breadcrumb",
+      "MAIN_MENU": "Main Menu",
+      "NAV_BAR": "Legacy Nav Bar",
+      "NAV_TABS": "Navigation Tabs",
+      "PRIMARY_NAVIGATION_TAB": "Primary Navigation Tab",
+      "PRODUCT_HEADER": "Product Header",
+      "VERTICAL_MAIN_NAV": "Vertical Main Navigation",
+      "TOOLBAR": "Toolbar",
+      "DATA": {
+        "MAIN_NAV": {
+          "SETTINGS_TEXT": "Vertical Main Nav settings:",
+          "SELECTED_TEXT": "Currently selected item:",
+          "ITEM_LABEL_1": "Parent Item 1 with a longer label",
+          "ITEM_LABEL_2": "Child 1",
+          "ITEM_LABEL_3": "Child 2 that has longer label",
+          "ITEM_LABEL_4": "Parent Item 2 that has also a longer label",
+          "ITEM_LABEL_5": "Parent Item 3",
+          "ITEM_LABEL_6": "Parent Item 4",
+          "ITEM_LABEL_7": "Sub Item 1",
+          "ITEM_LABEL_8": "Sub Item 2",
+          "ITEM_LABEL_9": "Footer Item 1",
+          "ITEM_LABEL_10": "Footer Child 1",
+          "ITEM_LABEL_11": "Footer Child 2",
+          "ITEM_LABEL_12": "Footer Child 3",
+          "ITEM_LABEL_13": "Footer Item 2",
+          "ITEM_LABEL_14": "Footer Item 3",
+          "ITEM_LABEL_15": "Parent Item 5",
+          "ITEM_LABEL_16": "Sub Item 3",
+          "ITEM_LABEL_17": "Sub Item 4"
+        }
+      }
+    },
+    "POPUPS": {
+      "ABOUT_DIALOG": "About Dialog",
+      "AUTOCOMPLETE": "Autocomplete",
+      "BANNER": "Banner",
+      "CONTEXT_MENU": "Context Menu",
+      "EMPTY_STATE": "Empty State",
+      "FLYOUT": "Flyout",
+      "LINK_MENU": "Link Menu",
+      "MENU": "Menu",
+      "DIALOG": "Dialog",
+      "TOAST": "Toast"
+    },
+    "DATA": {
+      "COMPONENTS_LIST": "WTUI Components",
+      "GO_BACK": "Go back to components list",
+      "HELP": "The following list contains all of the WTUI components. You can use search input field to search for specific component. If you click on the list item, it will redirect you to example with selected component.",
+      "DROP": "Drop",
+      "DOWN": "Down",
+      "RADIO": "Radio",
+      "BUTTON": "Button",
+      "ACTION": "Action",
+      "BAR": "Bar",
+      "NAV": "Nav",
+      "TAB": "Tab",
+      "THIS": "This",
+      "IS": "is",
+      "CAT": "Category",
+      "TREE": "Tree",
+      "AGAIN": "again",
+      "AN_CAT": "Another category",
+      "FIRST": "first",
+      "SECOND": "second",
+      "BRANCH": "branch",
+      "GRID_MESS": "See Grid tab for the example!",
+      "DYNAMIC_MESS": "See Form tab for the example!",
+      "LABEL_CONTENT": "This is label container content.",
+      "HOVER": "Hover me",
+      "TOOLTIP": "I am tooltip",
+      "CLICK": "Click me",
+      "RIGHT_CLICK": "Click me with your right mouse button",
+      "CONTEXT": "context",
+      "NESTED": "nested",
+      "MENU": "menu",
+      "CONTAINER_WIDTH": "Container width",
+      "CONTAINER_HEIGHT": "Container height",
+      "INVERTED_MODE": "Inverted mode",
+      "MULTILINE_MODE": "Multiline mode",
+      "MOVIES": {
+        "LOTR_1": "The Lord of the Rings I: The Fellowship of the Ring",
+        "LOTR_2": "The Lord of the Rings II: The Two Towers",
+        "LOTR_3": "The Lord of the Rings III: The Return of the King",
+        "GODFATHER_1": "The Godfather",
+        "GODFATHER_2": "The Godfather: Part II",
+        "GODFATHER_3": "The Godfather: Part III",
+        "SHAWSHANK": "The Shawshank Redemption",
+        "DARK_KNIGHT": "The Dark Knight",
+        "ANGRY_MEN": "12 Angry Men",
+        "SCHINDLER_LIST": "Schindler's List",
+        "PULP_FICTION": "Pulp Fiction",
+        "FORREST_GUMP": "Forrest Gump"
+      },
+      "EMPTY_STATE": {
+        "BUTTON_1": "The first Button",
+        "BUTTON_2": "The second Button",
+        "TITLE": "Title on the empty state",
+        "MESSAGE": "Message in eng language"
+      },
+      "DIALOG": {
+        "TITLE": "Dialog Title",
+        "MESS": "This is the main message of the dialog component.",
+        "OPT_MESS": "This is the optional message of the dialog component.",
+        "OK": "OK"
+      },
+      "LIST": {
+        "ITEM1": "Item 1",
+        "ITEM2": "Item 2",
+        "ITEM3": "Item 3"
+      },
+      "LEGEND": {
+        "ITEM1": "Item 1",
+        "ITEM2": "Item 2",
+        "ITEM3": "Item 3"
+      },
+      "AUTOCOMPLETE": {
+        "AUTO": "Auto",
+        "COMPLETE": "Complete",
+        "BY_CLICK": "Open by click",
+        "DISTANCE": "Enter distance from element"
+      },
+      "RESPONSIVE_LIST": {
+        "THIS": "This",
+        "IS": "Is",
+        "RESPONSIVE": "Responsive",
+        "LIST": "List"
+      },
+      "MAIN_DETAIL": {
+        "ITEM1": "Date selection",
+        "ITEM2": "Toggle"
+      },
+      "ABOUT_DIALOG": {
+        "PRODUCT_NAME": "Enhanced HIM",
+        "SUB_PRODUCT_1_NAME": "Unified Device Configuration",
+        "SUB_PRODUCT_2_NAME": "Node.js"
+      },
+      "ACCORDION": {
+        "MULTI": "Allow multiple expansion",
+        "EMPTY_ITEMS": "Pass Empty Items",
+        "EMPTY_CONFIG": {
+          "TITLE": "Empty State",
+          "MESSAGE": "Empty state message",
+          "BUTTON_LABEL": "Reload"
+        },
+        "ITEM_PROJ_TITLE": "Title (projection)",
+        "ITEM_PROJ_SUBTITLE": "Subtitle (projection)",
+        "ITEM_INPUT_TITLE": "Title (input)",
+        "ITEM_INPUT_SUBTITLE": "Subtitle (input)",
+        "PATH_TEXT": "<PLACEHOLDER>"
+      },
+      "ACCORDION_ITEM": {
+        "TITLE": "Title",
+        "DISABLED": "Disabled",
+        "EXPANDED": "Programmatic Expansion",
+        "CAPITALIZATION": "Disabled capitalization",
+        "TOGGLE": "Disabled toggle"
+      },
+      "ACTION_BAR": {
+        "LEFT": {
+          "LABEL": "Left",
+          "TOOLTIP": "I am left button"
+        },
+        "CENTER": {
+          "LABEL": "Center",
+          "TOOLTIP": "I am center button"
+        },
+        "RIGHT": {
+          "LABEL": "Right",
+          "TOOLTIP": "I am right button"
+        }
+      },
+      "STATUS_COLORS": {
+        "INFORMATION_COLOR": "Information",
+        "SUCCESS_COLOR": "Success",
+        "WARNING_COLOR": "Warning",
+        "ERROR_COLOR": "Error",
+        "PENDING_COLOR": "Pending",
+        "STATUS_COLOR": "Status",
+        "ALARM_COLOR": "Alarm",
+        "OFFLINE_COLOR": "Offline",
+        "DEFAULT_COLOR": "Default"
+      },
+      "BADGE_CONFIG": {
+        "TOOLTIP_INPUT": "Badge tooltip",
+        "HIDDEN": "Hide Badge",
+        "TOGGLE_LABEL": "badgeValue type",
+        "TOGGLE_ON": "String",
+        "TOGGLE_OFF": "Numeric",
+        "STRING_BADGE": "String badge value",
+        "NUMBER_BADGE": "Numeric badge value",
+        "BADGE_COLORS": "Badge Colors",
+        "BADGE_SIZES": "Badge Sizes",
+        "SMALL_SIZE": "Small",
+        "MEDIUM_SIZE": "Medium",
+        "INDICATOR_SIZE": "Indicator"
+      },
+      "BANNER": {
+        "CLOSE_ICON": "Show close icon",
+        "MESSAGE_ICON": "Show message icon (higher priority)",
+        "DEFAULT_ICON": "Show notification icon (lower priority)",
+        "MESSAGE": "This is a banner message",
+        "BUTTON_1": "Button 1",
+        "BUTTON_2": "Button 2",
+        "USE_NOTIFICATION": "Use notification background",
+        "NOTIFICATION": "Choose notification type"
+      },
+      "BUTTON_CONFIG": {
+        "DISABLED": "Disabled button",
+        "ACTIVE": "Active styling",
+        "BADGE_SPINNER": "Badge value",
+        "TOOLTIP_INPUT": "Tooltip",
+        "ICON_INPUT": "Icon"
+      },
+      "BREADCRUMB": {
+        "GENRES": {
+          "LABEL": "List of Genres",
+          "ACTION": "Action",
+          "COMEDY": "Comedy",
+          "HORROR": "Horror"
+        },
+        "HORROR_TYPE": {
+          "SLASHER": "Slasher",
+          "GHOST": "Ghost story",
+          "MONSTER": "Monster",
+          "SURVIVAL": "Survival"
+        },
+        "MOVIES": {
+          "HALLOWEEN": "Halloween",
+          "HALLOWEEN_1": "Halloween (1978)",
+          "HALLOWEEN_2": "Halloween II (1981)",
+          "HALLOWEEN_3": "Halloween III: Season of the Witch (1982)"
+        },
+        "TITLE": "Title"
+      },
+      "CHIP_CONFIG": {
+        "CHIP_COLORS": "Chip colors",
+        "SELECTABLE": "Selectable",
+        "SELECTED": "Programmatic selection",
+        "DELETABLE": "Deletable",
+        "ICON": "Icon string"
+      },
+      "CHIP_LIST": {
+        "EXPLANATION": "All the following fields have effect on all the chips. However, it is possible to set them individually during initialization."
+      },
+      "NOTIFICATION_TYPES": {
+        "INFO_NOTIFICATION": "Information",
+        "ERROR_NOTIFICATION": "Error",
+        "SUCCESS_NOTIFICATION": "Success",
+        "WARNING_NOTIFICATION": "Warning"
+      },
+      "BUTTON_TOGGLE": {
+        "ICON_SIZE": "Select icon size",
+        "VERTICAL": "Use vertical mode",
+        "BACKGROUND_INDICATOR": "Use background indicator",
+        "ACTIVE_INDICATOR": "Change active indicator position"
+      },
+      "BUTTON_TOGGLE_OUTLINED": {
+        "ICON_AFTER": "Display icon after text",
+        "ACTIVE_SPINNER": "Active index",
+        "ACTIVE": "Change active",
+        "DISABLED": "Change disabled",
+        "CHANGE_INDEX": "Item to change",
+        "CONSOLE": "RA Console",
+        "HOME": "RA Home",
+        "DOWN": "RA Drop Down"
+      },
+      "ICON_SIZES": {
+        "S_SIZE": "Small",
+        "M_SIZE": "Medium",
+        "L_SIZE": "Large",
+        "XL_SIZE": "XLarge"
+      },
+      "DIRECTIONS": {
+        "LEFT_DIRECTION": "Left",
+        "RIGHT_DIRECTION": "Right",
+        "TOP_DIRECTION": "Top",
+        "BOTTOM_DIRECTION": "Bottom"
+      },
+      "PRODUCT_HEADER": {
+        "WELCOME_TEXT": "Welcome to the app!",
+        "LOGIN_MESSAGE": "You have been successfully logged in!",
+        "LOGOUT_MESSAGE": "You have been logged out!",
+        "LABELS": {
+          "PROFILE": "User Profile",
+          "USERNAME": "Username:",
+          "NAME": "First Name:",
+          "L_NAME": "Last Name:"
+        },
+        "USER": {
+          "NAME": "RandomUser123",
+          "F_NAME": "Some",
+          "L_NAME": "Dude",
+          "EMAIL": "some-dude@gmail.com"
+        },
+        "HELP": {
+          "TITLE": "Online Help Center",
+          "ITEM": "Get online help!",
+          "BACK": "Go Back to Profile"
+        }
+      },
+      "PAGINATION": {
+        "LABEL": "Page {{currentPage}} of {{maxPage}}",
+        "PAGE": "Page {{currentPage}}",
+        "LABEL_POS": "Display label after pagination buttons",
+        "HIDE_DOUBLE": "Hide double chevrons"
+      }
+    }
+  },
+  "INTEGRATION": {
+    "TITLE": "Application example with backend integration",
+    "FOLLOW_HINTS": "Please follow these hints to run this example:",
+    "HINTS": {
+      "HINT_1": "The application requires a backend server to be running.",
+      "HINT_2": "To run the server, please open a new terminal and run `npm run server-dev` command at the project folder.",
+      "HINT_3": "This will run a local development server listening at `http://localhost:8080`. The server's initialization and configuration code is located in project's `server/index.mjs` file.",
+      "HINT_4": "Refresh this page to see the overview view with data loaded from server.",
+      "HINT_5": "Data for this view are loaded from the local server, which provides them for this view from `server/responses/device.json` file via the `/api/1/device` API.",
+      "HINT_6": "The frontend application example can be found at project's folder `src/app/app-integration`, and the overview view at `src/app/app-integration/device-overview`."
+    },
+    "ERR_LOAD_DATA": "An error occurred loading data. The endpoint may be inaccessible."
+  }
+}

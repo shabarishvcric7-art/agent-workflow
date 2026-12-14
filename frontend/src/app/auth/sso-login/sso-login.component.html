@@ -1,0 +1,149 @@
+<!-- The sign-in screen: the same layout as the platform's, minus its marketing points. Both ways in are always
+     offered here: this app's backend has a local account store as well as single sign-on. -->
+<div class="sso-container">
+  <div class="login-aurora" aria-hidden="true">
+    <span class="login-aurora__blob login-aurora__blob--two"></span>
+    <span class="login-aurora__blob login-aurora__blob--three"></span>
+    <span class="login-aurora__grid"></span>
+  </div>
+
+  <div class="sso-content">
+    <!-- Left: what this product is. -->
+    <section class="login-story ao-fade-in">
+      <div class="login-story__brand">
+        <img src="assets/images/aos-logo.png" alt="AgentOS" class="login-story__logo" />
+        <span class="login-story__eyebrow">{{ "AGENT_OS.SSO_LOGIN.EYEBROW" | translate }}</span>
+      </div>
+
+      <h1 class="login-story__headline">
+        {{ "AGENT_OS.SSO_LOGIN.HEADLINE.LINE_ONE" | translate }}
+      </h1>
+      <p class="login-story__subtitle">
+        {{ "AGENT_OS.SSO_LOGIN.SUBTITLE" | translate }}
+      </p>
+    </section>
+
+    <!-- Right: the actual job to be done. -->
+    <!-- data-theme: the panel is dark in both app themes, so the shared controls
+         inside it take their dark look. -->
+    <section class="login-panel ao-rise-in" data-theme="dark">
+      <header class="login-panel__head">
+        <h2 class="login-panel__title">{{ "AGENT_OS.SSO_LOGIN.PANEL.TITLE" | translate }}</h2>
+        <p class="login-panel__sub">{{ "AGENT_OS.SSO_LOGIN.PANEL.SUBTITLE" | translate }}</p>
+      </header>
+
+      <div class="auth-actions">
+        <!-- SSO is listed first: it is the sanctioned path in an enterprise deployment, and the local account is the
+             fallback. -->
+        <button
+          ao-button
+          variant="primary"
+          type="button"
+          class="auth-btn"
+          [loading]="isSsoLoading"
+          [disabled]="isCredentialLoading"
+          (click)="loginWithMicrosoft()"
+        >
+          @if (!isSsoLoading) {
+            <ao-icon slot="start" name="lock" [size]="14" />
+          }
+          {{ (isSsoLoading ? "AGENT_OS.SSO_LOGIN.BUTTONS.REDIRECTING" : "AGENT_OS.SSO_LOGIN.BUTTONS.SSO_LOGIN") | translate }}
+          @if (!isSsoLoading) {
+            <span slot="end" class="auth-btn__arrow" aria-hidden="true">&#8594;</span>
+          }
+        </button>
+
+        <div class="auth-divider"><span>{{ "AGENT_OS.SSO_LOGIN.DIVIDER" | translate }}</span></div>
+
+          <form
+            class="credential-form"
+            [formGroup]="loginForm"
+            (ngSubmit)="loginWithCredentials()"
+          >
+            <div class="credential-field">
+              <label for="cred-username" class="credential-label">{{ "AGENT_OS.SSO_LOGIN.FIELDS.USERNAME" | translate }}</label>
+              <input
+                ao-input
+                id="cred-username"
+                type="text"
+                formControlName="username"
+                [placeholder]="'AGENT_OS.SSO_LOGIN.FIELDS.USERNAME_PLACEHOLDER' | translate"
+                autocomplete="username"
+                [attr.aria-invalid]="isFieldInvalid('username')"
+                [attr.aria-describedby]="isFieldInvalid('username') ? 'cred-username-error' : null"
+              />
+              @if (isFieldInvalid('username')) {
+                <p id="cred-username-error" class="credential-error">{{ "AGENT_OS.SSO_LOGIN.FIELDS.USERNAME_REQUIRED" | translate }}</p>
+              }
+            </div>
+
+            <div class="credential-field">
+              <label for="cred-password" class="credential-label">{{ "AGENT_OS.SSO_LOGIN.FIELDS.PASSWORD" | translate }}</label>
+              <div class="credential-input-wrap">
+                <input
+                  ao-input
+                  id="cred-password"
+                  [type]="isPasswordVisible() ? 'text' : 'password'"
+                  formControlName="password"
+                  class="credential-input--password"
+                  [placeholder]="'AGENT_OS.SSO_LOGIN.FIELDS.PASSWORD_PLACEHOLDER' | translate"
+                  autocomplete="current-password"
+                  [attr.aria-invalid]="isFieldInvalid('password')"
+                  [attr.aria-describedby]="isFieldInvalid('password') ? 'cred-password-error' : null"
+                  (keydown)="trackCapsLock($event)"
+                  (keyup)="trackCapsLock($event)"
+                  (blur)="clearCapsLock()"
+                />
+                <button
+                  type="button"
+                  class="credential-reveal"
+                  [attr.aria-label]="(isPasswordVisible() ? 'AGENT_OS.SSO_LOGIN.FIELDS.HIDE_PASSWORD' : 'AGENT_OS.SSO_LOGIN.FIELDS.SHOW_PASSWORD') | translate"
+                  [attr.aria-pressed]="isPasswordVisible()"
+                  (click)="togglePasswordVisibility()"
+                >
+                  <ao-icon [name]="isPasswordVisible() ? 'eye-off' : 'eye'" [size]="16" />
+                </button>
+              </div>
+
+              @if (isFieldInvalid('password')) {
+                <p id="cred-password-error" class="credential-error">{{ "AGENT_OS.SSO_LOGIN.FIELDS.PASSWORD_REQUIRED" | translate }}</p>
+              }
+
+              <!-- The commonest cause of a rejected password that is not wrong. -->
+              <output class="credential-caps" aria-live="polite">
+                @if (isCapsLockOn()) {
+                  <span class="credential-caps__text">{{ "AGENT_OS.SSO_LOGIN.FIELDS.CAPS_LOCK" | translate }}</span>
+                }
+              </output>
+            </div>
+
+            <!-- type=submit so Enter in either field works. -->
+            <button
+              ao-button
+              variant="secondary"
+              type="submit"
+              class="auth-btn"
+              [loading]="isCredentialLoading"
+            >
+              @if (isCredentialLoading) {
+                {{ "AGENT_OS.SSO_LOGIN.BUTTONS.AUTHENTICATING" | translate }}
+              } @else {
+                {{ "AGENT_OS.SSO_LOGIN.BUTTONS.SIGN_IN" | translate }}
+              }
+            </button>
+          </form>
+      </div>
+
+      <p class="login-panel__note">
+        {{ "AGENT_OS.SSO_LOGIN.PANEL.NOTE" | translate }}
+      </p>
+    </section>
+  </div>
+
+  <footer class="sso-footer">
+    <img src="assets/images/ra_logo.png" alt="Rockwell Automation" class="logo" />
+    <p class="footer-copy">
+      {{ "AGENT_OS.SSO_LOGIN.FOOTER_COPY" | translate }}
+    </p>
+  </footer>
+</div>

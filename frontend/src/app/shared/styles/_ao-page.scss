@@ -1,0 +1,79 @@
+// How a routed screen sits in the shell. The shell's content area never
+// scrolls (agentos-layout): each screen's host either fills it or scrolls
+// itself. A screen that scrolls owns its scrollbar, so it starts at the top on
+// every visit and the breadcrumb above it never moves.
+
+// The page gutter, widened to centre the content at its max width. As padding
+// on the scrolling element itself, the scrollbar stays at the window's edge.
+@mixin gutters {
+  --_gutter: var(--ao-content-gutter);
+
+  box-sizing: border-box;
+  padding-inline: max(var(--_gutter), calc((100% - var(--ao-content-max-width)) / 2 + var(--_gutter)));
+
+  // Same width the design narrows its page padding at.
+  @media (max-width: 700px) {
+    --_gutter: var(--ao-content-gutter-narrow);
+  }
+}
+
+// Tables, split views and wizards: exactly the content area's height; the
+// screen's own panes or body scroll inside it.
+@mixin fill {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  // The same space under the breadcrumb's rule as the breadcrumb has above it.
+  padding-block: var(--ao-space-3q) var(--_gutter);
+  overflow: hidden;
+
+  @include gutters;
+}
+
+// A screen longer than the window: it scrolls as a whole.
+@mixin scroll {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-block: var(--ao-space-3q) var(--_gutter);
+  overflow-y: auto;
+
+  @include gutters;
+}
+
+// A workspace that wants every pixel (Run History's three columns): fills the
+// content area edge to edge with no page padding; its panes bring their own.
+@mixin bleed {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+// The controls a long list is driven by (tabs, search, filters), on a screen
+// that scrolls as a whole: they stay at the top while the list scrolls under
+// them, and whatever sits above them (the page guide) scrolls away. A flow
+// root, so the gap under the last row is part of the band the cards pass under.
+@mixin controls {
+  position: sticky;
+  // Sticks at the scroll area's very top edge, above its top padding (the
+  // space-3q `scroll` gives it), and reaches up over that padding with its own
+  // background, so nothing shows above it; the contents do not move.
+  top: calc(-1 * var(--ao-space-3q));
+  z-index: var(--ao-z-sticky);
+  display: flow-root;
+  margin-top: calc(-1 * var(--ao-space-3q));
+  padding-top: var(--ao-space-3q);
+  background: var(--ao-bg-canvas);
+}
+
+// A screen that only hosts child routes: passes the height through, and the
+// child brings its own fill or scroll.
+@mixin outlet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

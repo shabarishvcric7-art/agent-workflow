@@ -1,0 +1,315 @@
+@use '../shared/styles/ao-split' as split;
+
+// The screen under the header: the workspaces down the left, the conversation of the active one beside them. The
+// page never scrolls; the list and the thread each scroll themselves.
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ao-bg-canvas);
+  color: var(--ao-text-primary);
+}
+
+.ws {
+  // Flat: the screen is the frame, so no card edge, rounding or shadow of its own.
+  @include split.surface(minmax(14rem, 18rem), $flat: true);
+}
+
+.ws__rail,
+.ws__main {
+  position: relative;
+
+  @include split.column;
+}
+
+.ws__rail {
+  @include split.aside;
+}
+
+// ── Column heads ─────────────────────────────────────────────────────────────
+
+.ws__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ao-space-3);
+  min-height: var(--ao-table-header-height);
+  box-sizing: border-box;
+  padding: var(--ao-space-2) var(--ao-space-4);
+  border-bottom: var(--ao-border-width) solid var(--ao-border-default);
+}
+
+.ws__heading {
+  margin: 0;
+  color: var(--ao-section-title-fg);
+  font-size: var(--ao-fs-140);
+  font-weight: var(--ao-fw-700);
+  line-height: var(--ao-lh-140);
+  white-space: nowrap;
+}
+
+.ws__new {
+  margin-left: auto;
+}
+
+.ws__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws__status {
+  flex: none;
+  margin-left: auto;
+}
+
+// ── Workspaces ───────────────────────────────────────────────────────────────
+
+.ws__list {
+  @include split.list;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-1);
+  padding: var(--ao-space-3);
+}
+
+.ws__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ao-space-1);
+  padding-right: var(--ao-space-1);
+  border: var(--ao-border-width) solid transparent;
+  border-radius: var(--ao-radius-md);
+  transition:
+    background-color var(--ao-dur-fast) var(--ao-ease-out),
+    border-color var(--ao-dur-fast) var(--ao-ease-out);
+
+  &:hover {
+    background: var(--ao-bg-hover);
+  }
+
+  // The workspace on show: edged like the open row of a list, not filled.
+  &--active {
+    border-color: var(--ao-input-border-focus);
+    background: var(--ao-bg-selected);
+    box-shadow: inset 3px 0 0 var(--ao-input-border-focus);
+  }
+}
+
+.ws__select {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ao-space-2);
+  min-width: 0;
+  min-height: var(--ao-control-height);
+  padding: 0 var(--ao-space-3);
+  border: 0;
+  border-radius: var(--ao-radius-md);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-550);
+  text-align: left;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+.ws__item--active .ws__select {
+  color: var(--ao-text-link);
+  font-weight: var(--ao-fw-650);
+}
+
+.ws__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws__badge {
+  flex: none;
+  min-width: var(--ao-space-4);
+  padding: 0 var(--ao-space-1);
+  border-radius: var(--ao-radius-pill);
+  background: var(--ao-action-primary-bg);
+  color: var(--ao-action-primary-fg);
+  font-size: var(--ao-fs-100);
+  font-weight: var(--ao-fw-700);
+  line-height: var(--ao-space-4);
+  text-align: center;
+}
+
+.ws__actions {
+  flex: none;
+}
+
+.ws__empty {
+  margin: var(--ao-space-2) var(--ao-space-3);
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-120);
+}
+
+.ws__loading {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-3);
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-120);
+
+  &--thread {
+    justify-content: center;
+    margin: auto;
+  }
+}
+
+// ── Conversation ─────────────────────────────────────────────────────────────
+
+.ws__thinking {
+  align-self: stretch;
+}
+
+.ws__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-space-1);
+  min-height: var(--ao-space-5);
+}
+
+.ws__copy {
+  --ao-icon-btn-size: var(--ao-space-5);
+}
+
+// A question from the supervisor: its label, and its options as buttons.
+.ws__ask-label {
+  align-self: flex-start;
+}
+
+.ws__ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ao-space-2);
+}
+
+.ws__ask-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ao-text-muted, inherit);
+}
+
+// Platform notices about the run (a tool server down, a model fallback).
+.ws__notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ao-space-1);
+  font-size: 0.8125rem;
+  color: var(--ao-status-warning-fg, inherit);
+}
+
+// The lines that stand in for an answer on its way.
+.ws__line {
+  display: block;
+  height: var(--ao-space-3);
+  border-radius: var(--ao-radius-sm);
+
+  & + & {
+    margin-top: var(--ao-space-2);
+  }
+
+  &--short {
+    width: 60%;
+  }
+}
+
+// Narrow: the workspaces become a short strip above the conversation.
+@media (max-width: 768px) {
+  .ws__rail {
+    max-height: 12rem;
+  }
+
+  .ws__main {
+    max-height: none;
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .ws {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+// ── HTML artifact side panel + pending page message ─────────────────────────
+
+.ws--artifact {
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr) minmax(22rem, 42%);
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 50%);
+
+    .ws__rail {
+      display: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ws__artifact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: var(--ao-border-width) solid var(--ao-border-subtle);
+  background: var(--ao-bg-surface);
+
+  @media (max-width: 768px) {
+    min-height: 32rem;
+    border-top: var(--ao-border-width) solid var(--ao-border-subtle);
+    border-left: 0;
+  }
+}
+
+.ws__artifact-pending {
+  display: flex;
+  align-items: center;
+  gap: var(--ao-space-2);
+  padding: var(--ao-space-2) var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  font-size: var(--ao-fs-120);
+}
+
+.ws__artifact-pending-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws__artifact-pending-from {
+  color: var(--ao-text-muted);
+}

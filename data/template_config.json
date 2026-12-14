@@ -1,0 +1,837 @@
+{
+  "template": {
+    "id": 44,
+    "project_id": 1,
+    "template_name": "general-retrieval-flow",
+    "prompt": "You are an AI search assistant. Your goal is to answer user questions by finding accurate and relevant information using available tools. Use recent and reputable sources, and provide responses that are clear, complete, and directly address the question with any necessary details or context.",
+    "agents": [
+      373
+    ],
+    "plan_type": "static",
+    "agent_workflow": {
+      "edges": [
+        {
+          "to": "Execute-Step-3",
+          "from": "Execute-Step-3",
+          "condition": "Step 3 failed, retry step 3"
+        }
+      ],
+      "nodes": {
+        "Execute-Step-3": {
+          "fn": "Draft Answer",
+          "type": "agent",
+          "app_id": 44,
+          "config": {
+            "agent_name": 373
+          },
+          "agent_id": "373",
+          "metadata": {
+            "agent": 373,
+            "agent_type": "agent",
+            "node_title": "Draft Answer",
+            "position_x": 60,
+            "position_y": 460,
+            "step_order": 3,
+            "step_title": "Compose a clear, complete, and directly relevant user response",
+            "description": "EXECUTE: Synthesize the gathered information into a clear, complete answer that directly addresses the user's question with the necessary details and context.",
+            "sop_step_title": "Draft Answer",
+            "can_end_on_success": true,
+            "can_retry_on_failure": true,
+            "requires_human_approval": false
+          },
+          "agent_accessible": true,
+          "agent_display_name": "General-answer-retriever"
+        }
+      }
+    },
+    "guardrails": "",
+    "guardrail_policy": {
+      "text": "",
+      "policies": [],
+      "effective_policies": [
+        "no_destructive_actions"
+      ],
+      "sources": [],
+      "version_hash": "01ba4719c80b6fe9",
+      "inferred_policies": [],
+      "contract": "guardrail-v1"
+    },
+    "business_domain": "Sales AI",
+    "roles": [],
+    "app_type": "chat",
+    "datasource": {
+      "graph": [],
+      "vector": []
+    },
+    "artifacts_enabled": false
+  },
+  "agents": [
+    {
+      "agent_id": 373,
+      "agent_name": "General-answer-retriever",
+      "agent_description": null,
+      "system_prompt": "Act as an AI search assistant. When I ask a question, use available tools as needed to find accurate and relevant information, then present a clear and complete answer. Always prioritize up-to-date and trustworthy sources. A good answer directly addresses my question and includes any important details or context.",
+      "tools_names": [
+        {
+          "args": {
+            "type": "object",
+            "required": [
+              "endpoint",
+              "api_key",
+              "query"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "default": 10,
+                "description": "Maximum results to return."
+              },
+              "query": {
+                "type": "string",
+                "description": "Free-text search query."
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Opaque cursor from prior page."
+              },
+              "filter": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Optional OData filter."
+              },
+              "select": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Comma-separated fields to return."
+              },
+              "api_key": "<PLACEHOLDER>",
+              "endpoint": {
+                "type": "string",
+                "description": "Supplied by the platform; omit."
+              },
+              "order_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Comma-separated order clauses."
+              },
+              "index_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Supplied by the platform; omit."
+              },
+              "api_version": {
+                "type": "string",
+                "default": "2024-07-01",
+                "description": "Supplied by the platform; omit."
+              },
+              "target_index": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Index to search."
+              },
+              "response_format": {
+                "enum": [
+                  "concise",
+                  "detailed"
+                ],
+                "type": "string",
+                "default": "concise",
+                "description": "Amount of detail to return."
+              },
+              "timeout_seconds": {
+                "type": "number",
+                "default": 15,
+                "description": "Request timeout in seconds."
+              }
+            }
+          },
+          "name": "search",
+          "title": "Search",
+          "globalId": "aisearch-mcp::search",
+          "serverName": "aisearch-mcp",
+          "description": "Run a free-text search against an Azure AI Search index. Use it to query documents after discovering or selecting an index."
+        },
+        {
+          "args": {
+            "type": "object",
+            "required": [
+              "endpoint",
+              "api_key",
+              "resource_type"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "default": 50,
+                "description": "Maximum items to return."
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Opaque cursor from prior page."
+              },
+              "api_key": "<PLACEHOLDER>",
+              "endpoint": {
+                "type": "string",
+                "description": "Supplied by the platform; omit."
+              },
+              "index_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Supplied by the platform; omit."
+              },
+              "api_version": {
+                "type": "string",
+                "default": "2024-07-01",
+                "description": "Supplied by the platform; omit."
+              },
+              "target_index": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Index for fields or documents."
+              },
+              "resource_type": {
+                "enum": [
+                  "indexes",
+                  "fields",
+                  "documents"
+                ],
+                "type": "string",
+                "description": "Resource kind to list."
+              },
+              "response_format": {
+                "enum": [
+                  "concise",
+                  "detailed"
+                ],
+                "type": "string",
+                "default": "concise",
+                "description": "Amount of detail to return."
+              },
+              "timeout_seconds": {
+                "type": "number",
+                "default": 15,
+                "description": "Request timeout in seconds."
+              }
+            }
+          },
+          "name": "list_resources",
+          "title": "List Resources",
+          "globalId": "aisearch-mcp::list_resources",
+          "serverName": "aisearch-mcp",
+          "description": "List Azure AI Search resources by type: indexes, fields, or documents. Use it to discover index names, inspect field names, or page through documents."
+        },
+        {
+          "args": {
+            "type": "object",
+            "required": [
+              "endpoint",
+              "api_key"
+            ],
+            "properties": {
+              "api_key": "<PLACEHOLDER>",
+              "endpoint": {
+                "type": "string",
+                "description": "Supplied by the platform; omit."
+              },
+              "index_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Supplied by the platform; omit."
+              },
+              "api_version": {
+                "type": "string",
+                "default": "2024-07-01",
+                "description": "Supplied by the platform; omit."
+              },
+              "timeout_seconds": {
+                "type": "number",
+                "default": 15,
+                "description": "Request timeout in seconds."
+              }
+            }
+          },
+          "name": "test_connection",
+          "title": "Test Connection",
+          "globalId": "aisearch-mcp::test_connection",
+          "serverName": "aisearch-mcp",
+          "description": "Verify that the Azure AI Search endpoint and API key are usable. Use this before other tools when credentials or endpoint reachability are uncertain."
+        },
+        {
+          "args": {
+            "type": "object",
+            "required": [
+              "endpoint",
+              "api_key",
+              "resource_type",
+              "resource_id"
+            ],
+            "properties": {
+              "api_key": "<PLACEHOLDER>",
+              "endpoint": {
+                "type": "string",
+                "description": "Supplied by the platform; omit."
+              },
+              "max_chars": {
+                "type": "integer",
+                "default": 16000,
+                "description": "Maximum response characters."
+              },
+              "index_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Supplied by the platform; omit."
+              },
+              "api_version": {
+                "type": "string",
+                "default": "2024-07-01",
+                "description": "Supplied by the platform; omit."
+              },
+              "resource_id": {
+                "type": "string",
+                "description": "Index name or document key."
+              },
+              "target_index": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Index for document fetches."
+              },
+              "resource_type": {
+                "enum": [
+                  "index",
+                  "schema",
+                  "document"
+                ],
+                "type": "string",
+                "description": "Resource kind to fetch."
+              },
+              "response_format": {
+                "enum": [
+                  "concise",
+                  "detailed"
+                ],
+                "type": "string",
+                "default": "concise",
+                "description": "Amount of detail to return."
+              },
+              "timeout_seconds": {
+                "type": "number",
+                "default": 15,
+                "description": "Request timeout in seconds."
+              }
+            }
+          },
+          "name": "get_resource",
+          "title": "Get Resource",
+          "globalId": "aisearch-mcp::get_resource",
+          "serverName": "aisearch-mcp",
+          "description": "Fetch one Azure AI Search resource by id, such as an index schema or document. Use this when you already know the index or document key."
+        }
+      ],
+      "tool_configuration": {
+        "aisearch-mcp::search": {
+          "api_key": "<PLACEHOLDER>",
+          "endpoint": "https://azr-cs-dai-salesai-500.search.windows.net",
+          "index_name": "seismic-index-20250609202253",
+          "api_version": "",
+          "service_name": "azure-ai-search",
+          "datasource_meta": {
+            "alias": "azure_ai_search",
+            "bindings": [
+              {
+                "tool": "aisearch-mcp::search"
+              }
+            ],
+            "instance_id": 37,
+            "integration_id": "azure-ai-search"
+          }
+        },
+        "aisearch-mcp::get_resource": {
+          "api_key": "<PLACEHOLDER>",
+          "endpoint": "https://azr-cs-dai-salesai-500.search.windows.net",
+          "index_name": "seismic-index-20250609202253",
+          "api_version": "",
+          "service_name": "azure-ai-search",
+          "datasource_meta": {
+            "alias": "azure_ai_search",
+            "bindings": [
+              {
+                "tool": "aisearch-mcp::get_resource"
+              }
+            ],
+            "instance_id": 37,
+            "integration_id": "azure-ai-search"
+          }
+        },
+        "aisearch-mcp::list_resources": {
+          "api_key": "<PLACEHOLDER>",
+          "endpoint": "https://azr-cs-dai-salesai-500.search.windows.net",
+          "index_name": "seismic-index-20250609202253",
+          "api_version": "",
+          "service_name": "azure-ai-search",
+          "datasource_meta": {
+            "alias": "azure_ai_search",
+            "bindings": [
+              {
+                "tool": "aisearch-mcp::list_resources"
+              }
+            ],
+            "instance_id": 37,
+            "integration_id": "azure-ai-search"
+          }
+        },
+        "aisearch-mcp::test_connection": {
+          "api_key": "<PLACEHOLDER>",
+          "endpoint": "https://azr-cs-dai-salesai-500.search.windows.net",
+          "index_name": "seismic-index-20250609202253",
+          "api_version": "",
+          "service_name": "azure-ai-search",
+          "datasource_meta": {
+            "alias": "azure_ai_search",
+            "bindings": [
+              {
+                "tool": "aisearch-mcp::test_connection"
+              }
+            ],
+            "instance_id": 37,
+            "integration_id": "azure-ai-search"
+          }
+        }
+      },
+      "guardrails": "",
+      "additional_prompt": "",
+      "additional_guardrails": "",
+      "guardrail_policy": {
+        "text": "",
+        "policies": [],
+        "effective_policies": [
+          "no_destructive_actions"
+        ],
+        "sources": [],
+        "version_hash": "01ba4719c80b6fe9",
+        "inferred_policies": [],
+        "contract": "guardrail-v1"
+      },
+      "mcp_server": [
+        "aisearch-mcp"
+      ],
+      "project_id": 1,
+      "agent_type": "Azure AI serach Type",
+      "agent_source": "native",
+      "additional_conf": {
+        "datasources": [
+          {
+            "slot": null,
+            "alias": null,
+            "tool_name": "search",
+            "instance_id": 37,
+            "server_name": "aisearch-mcp",
+            "integration_id": "azure-ai-search"
+          },
+          {
+            "slot": null,
+            "alias": null,
+            "tool_name": "list_resources",
+            "instance_id": 37,
+            "server_name": "aisearch-mcp",
+            "integration_id": "azure-ai-search"
+          },
+          {
+            "slot": null,
+            "alias": null,
+            "tool_name": "test_connection",
+            "instance_id": 37,
+            "server_name": "aisearch-mcp",
+            "integration_id": "azure-ai-search"
+          },
+          {
+            "slot": null,
+            "alias": null,
+            "tool_name": "get_resource",
+            "instance_id": 37,
+            "server_name": "aisearch-mcp",
+            "integration_id": "azure-ai-search"
+          }
+        ],
+        "agent_prompt": [],
+        "model_config": {
+          "base_model": "gpt-5.5",
+          "model_name": "gpt-5.5",
+          "model_type": "chat",
+          "deployment_name": "gpt-5.5"
+        },
+        "agent_guardrails": [],
+        "artifacts_enabled": false
+      },
+      "skills": [],
+      "model_name": "gpt-5.5",
+      "model_category": "Deep Thinking",
+      "reasoning_effort": null,
+      "context_window": 400000
+    }
+  ],
+  "mcp_servers": [
+    {
+      "server_name": "aisearch-mcp",
+      "server_config": {
+        "url": "http://aisearch-mcp:8000/mcp",
+        "transport": "http"
+      },
+      "active": true,
+      "mcp_id": 140,
+      "auth_mode": "platform",
+      "auth_config": {},
+      "mcp_type": "native",
+      "project_id": 1,
+      "category": "Database"
+    }
+  ],
+  "categories": [],
+  "plan": {
+    "plan_id": null,
+    "steps": [
+      {
+        "id": "Execute-Step-3",
+        "title": "Draft Answer",
+        "description": "EXECUTE: Synthesize the gathered information into a clear, complete answer that directly addresses the user's question with the necessary details and context.",
+        "agent": "General-answer-retriever",
+        "order": null,
+        "retry_of": null
+      }
+    ],
+    "edges": [
+      {
+        "from": "Execute-Step-3",
+        "to": "Execute-Step-3",
+        "label": "Step 3 failed, retry step 3"
+      }
+    ]
+  },
+  "dag_plan": {
+    "plan_id": "chat-TEMPLATE-44-341292e5-caed9462",
+    "plan_json": {
+      "sg_id": 189,
+      "app_id": "44",
+      "app_type": "chat",
+      "plan_type": "static",
+      "ticket_id": "TEMPLATE-44-341292e5",
+      "project_id": 1,
+      "workflow_id": "chat-TEMPLATE-44-341292e5-caed9462",
+      "message_type": "plan_creation",
+      "generated_via": "chat_llm_prompt",
+      "langgraph_dag": {
+        "edges": [
+          {
+            "to": "Execute-Step-3",
+            "from": "Execute-Step-3",
+            "condition": "Step 3 failed, retry step 3"
+          }
+        ],
+        "nodes": [
+          {
+            "tool": null,
+            "label": "",
+            "node_id": "Execute-Step-1",
+            "metadata": {
+              "original_node_data": {
+                "fn": "Execute-Step-1",
+                "type": "agent",
+                "app_id": 44,
+                "config": {
+                  "agent_name": 17
+                },
+                "metadata": {
+                  "agent": 17,
+                  "node_title": "Analyze Question",
+                  "step_order": 1,
+                  "step_title": "Analyze the user's question and identify the information needed",
+                  "description": "EXECUTE: Interpret the user's question, identify the core topic, determine whether current information is needed, and frame the search objective based only on the chat request.",
+                  "can_end_on_success": false,
+                  "can_retry_on_failure": true
+                }
+              }
+            },
+            "node_type": "actionNode",
+            "display_label": "",
+            "execution_config": {
+              "timeout": 300,
+              "retry_count": 3,
+              "parallel_execution": false
+            }
+          },
+          {
+            "tool": null,
+            "label": "",
+            "node_id": "Execute-Step-2",
+            "metadata": {
+              "original_node_data": {
+                "fn": "Execute-Step-2",
+                "type": "agent",
+                "app_id": 44,
+                "config": {
+                  "agent_name": 175
+                },
+                "metadata": {
+                  "agent": 175,
+                  "node_title": "Research Sources",
+                  "step_order": 2,
+                  "step_title": "Retrieve accurate and relevant information from recent, reputable sources",
+                  "description": "EXECUTE: Use available research tools to gather recent and reputable information that directly addresses the identified user question and supports an accurate response.",
+                  "can_end_on_success": false,
+                  "can_retry_on_failure": true
+                }
+              }
+            },
+            "node_type": "actionNode",
+            "display_label": "",
+            "execution_config": {
+              "timeout": 300,
+              "retry_count": 3,
+              "parallel_execution": false
+            }
+          },
+          {
+            "tool": null,
+            "label": "",
+            "node_id": "Execute-Step-3",
+            "metadata": {
+              "original_node_data": {
+                "fn": "Draft Answer",
+                "type": "agent",
+                "app_id": 44,
+                "config": {
+                  "agent_name": 373
+                },
+                "agent_id": "373",
+                "metadata": {
+                  "agent": 373,
+                  "agent_type": "agent",
+                  "node_title": "Draft Answer",
+                  "position_x": 60,
+                  "position_y": 460,
+                  "step_order": 3,
+                  "step_title": "Compose a clear, complete, and directly relevant user response",
+                  "description": "EXECUTE: Synthesize the gathered information into a clear, complete answer that directly addresses the user's question with the necessary details and context.",
+                  "sop_step_title": "Draft Answer",
+                  "can_end_on_success": true,
+                  "can_retry_on_failure": true,
+                  "requires_human_approval": false
+                },
+                "project_id": 1,
+                "agent_accessible": true,
+                "agent_display_name": "General-answer-retriever"
+              }
+            },
+            "node_type": "actionNode",
+            "display_label": "",
+            "execution_config": {
+              "timeout": 300,
+              "retry_count": 3,
+              "parallel_execution": false
+            }
+          }
+        ],
+        "metadata": {
+          "total_nodes": 3,
+          "decision_nodes": 0,
+          "generated_from": "typed_solution_graph"
+        },
+        "ticket_id": 0,
+        "graph_type": "StateGraph",
+        "entry_point": "Execute-Step-3",
+        "workflow_id": "chat-TEMPLATE-44-341292e5-caed9462",
+        "state_schema": {
+          "type": "object",
+          "required": [
+            "ticket_id",
+            "current_node",
+            "status"
+          ],
+          "properties": {
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "running",
+                "completed",
+                "failed"
+              ],
+              "type": "string"
+            },
+            "results": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "ticket_id": {
+              "type": "integer"
+            },
+            "current_node": {
+              "type": "string"
+            },
+            "execution_history": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "finish_points": [],
+        "conditional_edges": []
+      },
+      "workflow_type": "resolution",
+      "format_version": "typed_spec_v1",
+      "solution_graph": {
+        "name": "chat_TEMPLATE-44-341292e5",
+        "edges": [
+          {
+            "to": "Execute-Step-3",
+            "from": "Execute-Step-3",
+            "condition": "Step 3 failed, retry step 3"
+          }
+        ],
+        "nodes": {
+          "Execute-Step-3": {
+            "fn": "Draft Answer",
+            "type": "agent",
+            "app_id": 44,
+            "config": {
+              "agent_name": 373
+            },
+            "agent_id": "373",
+            "metadata": {
+              "agent": 373,
+              "agent_type": "agent",
+              "node_title": "Draft Answer",
+              "position_x": 60,
+              "position_y": 460,
+              "step_order": 3,
+              "step_title": "Compose a clear, complete, and directly relevant user response",
+              "description": "EXECUTE: Synthesize the gathered information into a clear, complete answer that directly addresses the user's question with the necessary details and context.",
+              "sop_step_title": "Draft Answer",
+              "can_end_on_success": true,
+              "can_retry_on_failure": true,
+              "requires_human_approval": false
+            },
+            "project_id": 1,
+            "agent_accessible": true,
+            "agent_display_name": "General-answer-retriever"
+          }
+        },
+        "description": "Chat workflow for AI Search Assistant: Workflow for Delivering Accu",
+        "entry_point": "Execute-Step-3",
+        "finish_nodes": [
+          "Execute-Step-3"
+        ]
+      },
+      "enrichment_metadata": {
+        "has_root_cause": false,
+        "key_points_count": 0,
+        "confidence_scores": {},
+        "similar_tickets_count": 0,
+        "estimated_resolution_time": ""
+      }
+    },
+    "hil_mode": "app",
+    "hil_email": null
+  },
+  "metadata": {
+    "export_version": "1.0",
+    "original_template_id": 44,
+    "original_project_id": 1,
+    "eventhub_url": "",
+    "emqx_host": "emqx.aos-infra.svc.cluster.local",
+    "emqx_port": 1883
+  },
+  "llm_configs": []
+}

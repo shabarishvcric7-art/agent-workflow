@@ -1,0 +1,80 @@
+# Core FastAPI and Web Server
+# Same pins as the platform: Starlette before 1.0.1 builds request.url from an
+# unchecked Host header (CVE-2026-48710).
+fastapi==0.135.0
+starlette==1.3.1
+uvicorn[standard]==0.31.1
+python-multipart==0.0.30
+
+# LangChain and AI
+# The LangChain/LangGraph family follows the platform's requirements.txt: the
+# mirrored src/engine/supervisor_planning.py is written and tested against those
+# versions, and langchain 1.3.x needs langgraph >=1.2.4,<1.3 (the old
+# langgraph==1.0.5 / checkpoint 3.0.1 pins made this file unresolvable).
+langchain~=1.3.0
+langchain-community==0.4.1
+langchain-core>=1.4.7,<2.0.0
+langchain-mcp-adapters==0.2.1
+# Same pin as the platform (an mcp 2.0 pre-release broke langchain-mcp-adapters).
+mcp>=1.9.2,<2.0.0a0
+langchain-openai==1.1.7
+langchain-text-splitters==1.1.0
+langgraph==1.2.6
+langgraph-checkpoint==4.1.1
+# Conversation state in Redis (app.py _open_checkpointer), the platform's
+# checkpointer and pin; it needs redis>=5.2.1, hence that pin below.
+langgraph-checkpoint-redis==0.5.2
+langgraph-prebuilt==1.1.0
+langgraph-sdk==0.4.2
+langgraph-supervisor==0.0.31
+langchain_milvus==0.3.3
+langsmith==0.8.18
+
+# Database
+sqlalchemy==2.0.35
+psycopg2-binary==2.9.9
+alembic==1.13.2
+
+# Celery for background tasks
+celery==5.4.0
+redis==5.2.1
+
+# Run schedule set at deploy time (same pins as the platform backend).
+# tzdata: zoneinfo has no timezone database on slim images without it.
+APScheduler==3.10.4
+tzdata==2024.1
+
+# HTTP client. 0.27.2, not 0.27.0: mcp >=1.13 needs httpx>=0.27.1, and the
+# mcp 1.12.x that 0.27.0 held the app to cannot import under the pydantic 2.14
+# the Dockerfiles install (ImportError: eval_type_backport), which took
+# langchain_mcp_adapters, and so app.py, down at startup.
+httpx==0.27.2
+
+# MQTT async client
+aiomqtt==2.3.0
+# Hands a runtime app's scheduled runs to the planner over Kafka (platform pin).
+aiokafka==0.10.0
+
+# Utilities
+# app.py imports aiofiles at the top (category files); it was never listed.
+aiofiles>=23.0.0
+bcrypt==5.0.0
+python-dotenv==1.0.1
+# Same pins as the platform (agentbuilder-be requirements.txt); the Dockerfiles
+# force-reinstall these exact versions after the install.
+pydantic~=2.12.5
+pydantic-settings==2.12.0
+
+# Required by aos-multiplexer (installed with --no-deps from the same git ref
+# as agentbuilder-be; see Dockerfile.backend-base). Its other deps -
+# langchain-core, langchain-openai, pydantic, urllib3 - are pinned above.
+msal>=1.20.0
+requests>=2.28.0
+
+# Logging and monitoring
+python-json-logger==2.0.7
+python-dotenv==1.0.1
+
+# Encrypts the platform MCP credential carried inside the app session
+# (src/utility/mcp_token.py). Without it MCP tool calls are denied.
+cryptography>=42.0.0

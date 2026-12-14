@@ -1,0 +1,52 @@
+@use '@angular/cdk' as cdk;
+
+@use "./styles-app" as *;
+@use "./app/shared/styles/ao-tokens" as *;
+@use "./ao-fonts" as *;
+@use "./app/shared/styles/ao-overlays" as *;
+
+// Structural styles of the CDK overlays (dialog, menu, tooltip, date picker). The look is in ao-overlays.
+@include cdk.overlay();
+
+// The app's boot placeholder, drawn by index.html until Angular replaces the root element. It is a rule here,
+// not an inline <style>, so the page needs no inline styles at all.
+.app-boot {
+    align-items: center;
+    background: var(--ao-bg-canvas);
+    display: flex;
+    inset: 0;
+    justify-content: center;
+    position: fixed;
+}
+
+.app-boot__spinner {
+    animation: app-boot-spin 0.9s linear infinite;
+    border: 3px solid var(--ao-border-default);
+    border-radius: 50%;
+    border-top-color: var(--ao-brand-600);
+    // `<output>` is inline by default, which would collapse the box.
+    display: block;
+    height: 36px;
+    width: 36px;
+}
+
+@keyframes app-boot-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-boot__spinner {
+        animation-duration: 2.4s;
+    }
+}
+
+.app-boot__error {
+    color: var(--ao-status-danger-fg);
+    font-size: var(--ao-fs-140);
+    line-height: var(--ao-lh-150);
+    max-width: 320px;
+    padding: var(--ao-space-4);
+    text-align: center;
+}

@@ -1,0 +1,8 @@
+@if (isLoading()) {
+  <!-- Holds the page still while a request runs, as before; the ring is the app's own spinner on a raised card. -->
+  <div class="loader-overlay">
+    <div class="loader">
+      <ao-spinner [size]="28" [label]="'AGENT_OS.LOADER.LABEL' | translate" />
+    </div>
+  </div>
+}

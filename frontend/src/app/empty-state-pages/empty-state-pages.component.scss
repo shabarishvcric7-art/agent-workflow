@@ -1,0 +1,20 @@
+:host {
+  display: block;
+  height: 100%;
+  background: var(--ao-bg-canvas);
+}
+
+.empty-state-page {
+  align-items: center;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-4);
+  height: 100%;
+  justify-content: center;
+  padding: 0 var(--ao-space-4);
+}
+
+ao-empty-state {
+  max-width: 560px;
+}

@@ -1,0 +1,31 @@
+[tool.poetry]
+name = "kivor-multiplexer"
+version = "0.8.0"
+description = "MSAL-authenticated LangChain LLM and Embeddings provider for Azure OpenAI behind a custom gateway."
+authors = ["Your Organization rahul@agentos.ai"]
+readme = "README.md"
+packages = [
+    {include = "aos_multiplexer", from = "src"},
+    # Pre-rename import name, kept so consumers that have not moved yet
+    # (agentbuilder-be on an older image, generated standalone apps) keep
+    # importing successfully. Remove once every consumer imports aos_multiplexer.
+    {include = "kivor_multiplexer", from = "src"},
+]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+pydantic = ">=2.0.0"
+langchain-core = ">=0.3.0"
+langchain-openai = ">=0.2.0"
+msal = ">=1.20.0"
+requests = ">=2.28.0"
+urllib3 = ">=1.26.0"
+
+[tool.poetry.group.dev.dependencies]
+python-dotenv = ">=1.0.0"
+langgraph = ">=0.2.0"
+pytest = ">=8.0.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,89 @@
+@use './ao-section' as section;
+
+// One surface split in two, like a mail client: a list on the left picks what
+// the right side shows (the agent wizard's Tools, Data Access and Test steps).
+// It fills its container, and only the lists inside it scroll.
+
+// The step's host: fills the wizard body; below the minimum the body scrolls
+// rather than squeezing the lists.
+@mixin host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: var(--ao-wizard-step-min-height);
+
+  @media (max-width: 768px) {
+    min-height: 0;
+  }
+}
+
+// The columns, drawn as one card. $aside is the left column's width; $end, when
+// given, adds a third column on the right (Run History's chat).
+// `$min-height` keeps a short surface from collapsing; `$flat` drops the card edge, rounding and shadow for a
+// surface that is the whole screen. Both are parameters because a declaration after this mixin (which ends in a
+// media query) would be a mixed declaration.
+@mixin surface($aside: minmax(18rem, 22rem), $end: null, $min-height: 0, $flat: false) {
+  @include section.panel;
+
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: if($end, $aside minmax(0, 1fr) $end, $aside minmax(0, 1fr));
+  gap: 0;
+  min-height: $min-height;
+  padding: 0;
+  overflow: hidden;
+
+  @if $flat {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  @media (max-width: 768px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Either column.
+@mixin column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  @media (max-width: 768px) {
+    max-height: 32rem;
+  }
+}
+
+// The left column: the picker, ruled off from the right.
+@mixin aside {
+  border-right: var(--ao-border-width) solid var(--ao-border-default);
+
+  @media (max-width: 768px) {
+    border-right: 0;
+    border-bottom: var(--ao-border-width) solid var(--ao-border-default);
+  }
+}
+
+// The right column of a three-column surface: ruled off from the middle.
+@mixin aside-end {
+  border-left: var(--ao-border-width) solid var(--ao-border-default);
+
+  @media (max-width: 768px) {
+    border-top: var(--ao-border-width) solid var(--ao-border-default);
+    border-left: 0;
+  }
+}
+
+// A scrolling list. Positioned, so the rows' visually hidden labels scroll and
+// clip with it instead of stretching the page.
+@mixin list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}

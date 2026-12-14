@@ -1,0 +1,37 @@
+<!-- Always in the page, so screen readers already know the regions when a toast arrives. -->
+<div class="toast-region" role="status" aria-live="polite">
+  @if (toasts.current(); as toast) {
+    @if (!urgent(toast)) {
+      <ng-container *ngTemplateOutlet="bar; context: { $implicit: toast }" />
+    }
+  }
+</div>
+<div class="toast-region" role="alert" aria-live="assertive">
+  @if (toasts.current(); as toast) {
+    @if (urgent(toast)) {
+      <ng-container *ngTemplateOutlet="bar; context: { $implicit: toast }" />
+    }
+  }
+</div>
+
+<ng-template #bar let-toast>
+  <div
+    class="toast"
+    [class]="'toast--' + toast.type"
+    (mouseenter)="hold()"
+    (mouseleave)="resume(toast)"
+    (focusin)="hold()"
+    (focusout)="resume(toast)"
+  >
+    <ao-icon class="toast__icon" [name]="icons[toast.type]" [size]="18" />
+    <div class="toast__text">
+      @if (toast.title) {
+        <strong class="toast__title">{{ toast.title }}</strong>
+      }
+      <span class="toast__msg">{{ toast.msg }}</span>
+    </div>
+    <button type="button" class="toast__close" [attr.aria-label]="'AGENT_OS.TOAST.DISMISS' | translate" (click)="close(toast)">
+      <ao-icon name="x" [size]="14" />
+    </button>
+  </div>
+</ng-template>

@@ -1,0 +1,33 @@
+FROM node:20.19 AS build
+WORKDIR /app
+# Default subpath used at build time. The runtime image can still override this
+# per app through APP_BASE_HREF, so one prebuilt image works for path routing.
+ARG APP_BASE_HREF=/app/
+COPY package*.json /app/
+# Every package comes from the public registry; the file only sets legacy-peer-deps.
+COPY src/npmrc /app/.npmrc
+RUN npm install --force
+COPY ./ /app/
+RUN npx ng build --configuration production --base-href=${APP_BASE_HREF}
+
+FROM nginx:alpine
+ARG APP_BASE_HREF=/app/
+# Re-declared in the runtime stage so envsubst can render nginx.conf.template.
+# The deploy service overrides this per app when path routing is enabled.
+ENV APP_BASE_HREF=${APP_BASE_HREF}
+ENV BACKEND_URL=http://standalone-backend:8000
+# browser-esbuild writes a flat bundle straight into dist-app (no /browser).
+COPY --from=build /app/dist-app /usr/share/nginx/html/agent-os
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+RUN touch /var/run/nginx.pid \
+    && chown -R nginx:nginx /var/run/nginx.pid \
+    && chown -R nginx:nginx /var/cache/nginx \
+    && chown -R nginx:nginx /var/log/nginx \
+    && chown -R nginx:nginx /usr/share/nginx/html \
+    && chown -R nginx:nginx /etc/nginx/templates \
+    && chown -R nginx:nginx /etc/nginx/conf.d
+USER nginx
+EXPOSE 8080
+# The base rewrite replaces only the href value, so it matches both
+# <base href="/app/"> and the self-closing <base href="/app/"/> the build emits.
+CMD ["sh", "-c", "envsubst '${APP_BASE_HREF} ${BACKEND_URL}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf && sed -i 's|<base href=\"[^\"]*\"|<base href=\"'\"${APP_BASE_HREF}\"'\"|' /usr/share/nginx/html/agent-os/index.html && nginx -g 'daemon off;'"]

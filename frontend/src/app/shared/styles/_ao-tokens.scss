@@ -1,0 +1,1412 @@
+// AgentOS design tokens, on top of the Rockwell Warm theme.
+//
+// These are CSS custom properties, not SCSS variables, for three reasons:
+// they can be re-pointed per-surface or per-theme, they are readable from
+// TypeScript for canvas/SVG drawing, and they survive into ::ng-deep overrides
+// of toolkit internals without re-importing anything.
+//
+// RULE: this file is the only place a raw colour value (hex / rgb / hsl) may
+// live. Everything else references a token.
+//
+// Layers, in the order they appear below:
+//   1. Primitives  --aos-*   raw palette. Identical in every theme. Never used
+//                            directly by components (except the login page,
+//                            which is a dark page in both themes).
+//   2. Semantic    --ao-*    what components use. Light values in :root,
+//                            re-pointed in :root[data-theme='dark'].
+//   3. Scale       --ao-*    spacing, radius, sizes, type, motion, z-index.
+//                            Not themed.
+//   4. Legacy      --ao-*    names that predate this layout, kept as aliases.
+//
+// Theme switch: set data-theme="dark" on <html>. Nothing else is needed.
+// Naming: --ao-<group>-<role>[-<state>], e.g. --ao-action-primary-bg-hover.
+
+:root {
+    color-scheme: light;
+
+    // ═══ 1. PRIMITIVES ═══════════════════════════════════════════════════════
+
+    // ── Brand warm ramp ─────────────────────────────────────────────────────
+    // Anchored on the prototype's orange (500) and red (600). White text needs
+    // 4.5:1: 600 4.61, 700 6.58, 800 9.6 pass. 500 (3.16) and below are for
+    // fills, borders, glows and text on dark — never white-on-colour text.
+    --aos-brand-50: #fff0e8;
+    --aos-brand-100: #ffdcc8;
+    --aos-brand-200: #fdc3a3;
+    --aos-brand-300: #fb9f70;
+    --aos-brand-400: #f78a50;
+    --aos-brand-500: #f26435; // prototype orange
+    --aos-brand-600: #d83a25; // prototype red
+    --aos-brand-700: #b02a19;
+    --aos-brand-800: #84200f;
+    --aos-brand-900: #4f130b;
+
+    // ── Accents ─────────────────────────────────────────────────────────────
+    // Violet / blue / azure: focus ring, AI-authored marks, selection tiles.
+    --aos-violet-100: #eee9ff;
+    --aos-violet-400: #8b66fc;
+    --aos-violet-500: #6b3efb;
+    --aos-violet-600: #5a2fe0;
+    --aos-blue-100: #ecefff;
+    --aos-blue-500: #3f63fa;
+    --aos-blue-600: #2f4fd6;
+    --aos-azure-100: #e5f0ff;
+    --aos-azure-500: #2474fc;
+    --aos-azure-600: #1a5fd0;
+
+    // ── Neutral ramp (light-theme surfaces and text) ────────────────────────
+    // 0 25 50 100 200 400 600 900 are the prototype's own values; the rest fill
+    // the gaps. 500 is the lightest step with 4.5:1 on white (placeholder text
+    // and control borders both need it).
+    --aos-neutral-0: #ffffff;
+    --aos-neutral-25: #fcfcfd;
+    --aos-neutral-50: #f7f8fa;
+    --aos-neutral-75: #f9fafc; // prototype .btn:hover
+    --aos-neutral-100: #f1f3f6;
+    --aos-neutral-200: #e7e8eb; // prototype .app-card border
+    --aos-neutral-300: #cbd1da;
+    --aos-neutral-400: #98a1af;
+    --aos-neutral-500: #6a7383;
+    --aos-neutral-600: #586171;
+    --aos-neutral-700: #414957;
+    --aos-neutral-800: #222b38; // prototype headings
+    --aos-neutral-900: #171a21; // prototype body text
+    --aos-neutral-950: #11161f;
+    --aos-black: #000000;
+
+    // ── Cool chrome (topbar / sidebar in the light theme) ───────────────────
+    // The prototype keeps its chrome dark even in light mode.
+    --aos-chrome-900: #181b22;
+    --aos-chrome-800: #20242c;
+    --aos-chrome-700: #30343d; // hover
+    --aos-chrome-600: #343844; // hairline
+    --aos-chrome-500: #292e39; // control fill
+    --aos-chrome-400: #8e97a6;
+    --aos-chrome-title: #808894; // nav section titles (prototype .nav-title)
+    --aos-chrome-300: #bac0c9; // nav text
+    --aos-chrome-50: #f5f6fa;
+    --aos-chrome-950: #252932; // sidebar edge (light)
+    --aos-chrome-650: #353942; // sidebar section divider (light)
+    --aos-chrome-550: #3b414d; // sidebar toggle edge (light)
+    --aos-chrome-dept-bg: #292d38; // .department fill
+    --aos-chrome-dept-border: #535866; // .department edge
+    --aos-chrome-dept-hover-bg: #343947;
+    --aos-chrome-dept-hover-border: #7d85a0;
+    --aos-chrome-avatar-bg: #353b49; // .avatar
+    --aos-chrome-avatar-border: #666d7a;
+
+    // ── Warm ink ramp (dark-theme surfaces and text) ────────────────────────
+    // Plum-tinted greys from the prototype's dark rules. 950 canvas, 900 chrome,
+    // 850 cards, 800 raised/input, 750 hover/chip, 700/600/500 borders.
+    --aos-ink-950: #14151b;
+    --aos-ink-900: #1b1d27;
+    --aos-ink-850: #24232d;
+    --aos-ink-800: #292630;
+    --aos-ink-750: #332a34;
+    --aos-ink-700: #3d3740;
+    --aos-ink-600: #51434c;
+    --aos-ink-650: #65505c; // dark chip edge
+    --aos-ink-500: #8a6c7a;
+    --aos-ink-400: #aaa0ad;
+    --aos-ink-300: #b9b0ba;
+    --aos-ink-200: #d7c6cf;
+    --aos-ink-100: #e5dce2;
+    --aos-ink-50: #f4eff2;
+
+    // ── Indigo (light-theme selected filter chip, prototype .selected-filter-chip) ──
+    --aos-indigo-50: #f0f2ff;
+    --aos-indigo-200: #cbd2f0;
+    --aos-indigo-800: #35438d;
+
+    // ── Rose tint (dark-theme selection) ────────────────────────────────────
+    --aos-rose-900: #60313c;
+    --aos-rose-400: #d76c72;
+    --aos-rose-50: #ffe9e3;
+
+    // ── Status ──────────────────────────────────────────────────────────────
+    // Anchor (600/700) is the prototype's colour and the light-theme foreground.
+    // 50 / 200: light bg and border. 300 / 400 / 900: dark fg, border and bg.
+    --aos-success-50: #eef8f2;
+    --aos-success-200: #d3ecdd;
+    --aos-success-300: #baf0cd;
+    --aos-success-400: #66947a;
+    --aos-success-600: #16784a;
+    --aos-success-900: #2b4439;
+    --aos-warning-50: #fff7ed;
+    --aos-warning-200: #f5dec7;
+    --aos-warning-300: #f0c674;
+    --aos-warning-400: #a67c2e;
+    --aos-warning-700: #986100;
+    --aos-warning-900: #3a2f1a;
+    --aos-danger-50: #fdecec;
+    --aos-danger-200: #f5c9c9;
+    --aos-danger-300: #f2a0a0;
+    --aos-danger-400: #a8545a;
+    --aos-danger-600: #c43838;
+    --aos-danger-900: #3f2226;
+    --aos-info-50: #eaf2fc;
+    --aos-info-200: #c6daf3;
+    --aos-info-300: #9cc0f5;
+    --aos-info-400: #4f78b0;
+    --aos-info-600: #2766bd;
+    --aos-info-900: #1e2d44;
+
+    // ── Gradients ───────────────────────────────────────────────────────────
+    // Prototype brand gradient (--aos-brand-primary-gradient), also the primary button fill.
+    --aos-brand-primary-gradient: linear-gradient(
+        105deg,
+        #f58b4e 0%,
+        #ed6338 55%,
+        #c92d29 100%
+    );
+    // Sidebar selected item, exact prototype .nav-link.selected per theme.
+    --aos-nav-selected-gradient: linear-gradient(108deg, rgba(219, 72, 57, 0.94), rgba(232, 91, 75, 0.91) 54%, rgba(246, 126, 82, 0.9));
+    --aos-nav-selected-gradient-dark: linear-gradient(108deg, #bf3043 0%, #dc4a43 58%, #ee8552 100%);
+    // Cool chrome sheen used by topbar and sidebar in the light theme.
+    --aos-chrome-gradient: linear-gradient(155deg, var(--aos-chrome-800) 0%, var(--aos-chrome-900) 80%);
+    // Topbar sheen, measured from .topbar (105deg, differs from the sidebar).
+    --aos-topbar-gradient: linear-gradient(105deg, #20232d 0%, #181b23 100%);
+    // Login backdrop: the topbar's charcoal deepening to near-black, so the orange mark carries the colour.
+    --aos-login-gradient: linear-gradient(105deg, #20232d 0%, #181b23 45%, #0d0e12 100%);
+
+    // ═══ 2. SEMANTIC TOKENS (light) ══════════════════════════════════════════
+
+    // ── Surfaces ────────────────────────────────────────────────────────────
+    // canvas: page behind cards. surface: cards/panels. raised: drawer, menus,
+    // popovers. sunken: wells, skeletons. hover: row/item hover. selected:
+    // chosen row/chip. chrome: topbar + sidebar (dark in both themes).
+    --ao-bg-canvas: var(--aos-neutral-50);
+    --ao-bg-surface: var(--aos-neutral-0);
+    --ao-bg-raised: var(--aos-neutral-0);
+    --ao-bg-sunken: var(--aos-neutral-100);
+    --ao-bg-hover: var(--aos-neutral-100);
+    --ao-bg-selected: var(--aos-brand-50);
+    --ao-bg-chrome: var(--aos-chrome-gradient);
+    --ao-bg-topbar: var(--aos-topbar-gradient);
+    --ao-bg-login: var(--aos-login-gradient);
+    --ao-shadow-topbar: 0 3px 14px rgba(10, 13, 22, 0.08); // .topbar
+
+    // ── Borders ─────────────────────────────────────────────────────────────
+    // subtle: dividers. default: card/container edges (decorative, ~1.2:1).
+    // strong: anything that must be perceivable as a control edge, 3:1+
+    // (4.78 on white, 4.50 on canvas).
+    --ao-border-subtle: var(--aos-neutral-100);
+    --ao-border-default: var(--aos-neutral-200);
+    --ao-border-strong: var(--aos-neutral-500);
+    --ao-border-hover: #d2d5dc; // .app-card:hover
+
+    // ── Text ────────────────────────────────────────────────────────────────
+    // On --ao-bg-surface: primary 16.2, secondary 9.07, muted 6.24, link 6.58.
+    // disabled (2.6) is exempt from contrast. inverse/on-brand are white and
+    // stay white in both themes: they sit on always-dark or brand surfaces.
+    --ao-text-primary: var(--aos-neutral-900);
+    --ao-text-heading: var(--aos-neutral-800); // .empty h3
+    --ao-text-secondary: var(--aos-neutral-700);
+    --ao-text-muted: var(--aos-neutral-600);
+    // Skeleton: faint tints of the text colour, so they sit softly on any surface.
+    --ao-skeleton-base: color-mix(in srgb, var(--ao-text-primary) 5%, transparent);
+    --ao-skeleton-highlight: color-mix(in srgb, var(--ao-text-primary) 2%, transparent);
+    --ao-skeleton-duration: 2.4s;
+    // Logo letters are white in the file; on light surfaces they render as ink.
+    --ao-logo-letters-filter: brightness(0);
+    // Card description / type / meta: exact prototype .description / .app-type / .users.
+    --ao-text-subtle: #747b85;
+    --ao-card-type-fg: #929aa5;
+    --ao-card-meta-fg: #838b96;
+    --ao-text-disabled: var(--aos-neutral-400);
+    --ao-text-inverse: var(--aos-neutral-0);
+    --ao-text-on-brand: var(--aos-neutral-0);
+    --ao-text-link: var(--aos-brand-700);
+
+    // ── Focus, scrim, glass ─────────────────────────────────────────────────
+    // focus-ring is a box-shadow: 2px surface gap + 2px ring, so it clears 3:1
+    // on any surface (blue-500 is 4.80 on white, 4.52 on canvas). Use
+    // --ao-focus-ring-color where only an outline colour is accepted.
+    --ao-focus-ring-color: var(--aos-blue-500);
+    // Prototype :focus-visible is `outline: 3px solid #3F63FA55; outline-offset: 2px`.
+    --ao-focus-ring: 0 0 0 2px var(--ao-bg-surface), 0 0 0 5px color-mix(in srgb, var(--ao-focus-ring-color) 33%, transparent);
+    --ao-scrim: rgba(17, 24, 39, 0.19); // #overlay
+    --ao-glass-bg: color-mix(in srgb, var(--aos-neutral-0) 72%, transparent);
+    --ao-glass-border: color-mix(in srgb, var(--aos-neutral-0) 60%, transparent);
+
+    // ── Elevation ───────────────────────────────────────────────────────────
+    // Two-part shadows: a tight contact shadow plus a wide ambient one.
+    --ao-shadow-xs: 0 1px 2px color-mix(in srgb, var(--aos-neutral-900) 6%, transparent);
+    --ao-shadow-sm:
+        0 1px 2px color-mix(in srgb, var(--aos-neutral-900) 6%, transparent),
+        0 2px 6px color-mix(in srgb, var(--aos-neutral-900) 5%, transparent);
+    --ao-shadow-md:
+        0 2px 4px color-mix(in srgb, var(--aos-neutral-900) 6%, transparent),
+        0 8px 20px color-mix(in srgb, var(--aos-neutral-900) 8%, transparent);
+    --ao-shadow-lg:
+        0 4px 8px color-mix(in srgb, var(--aos-neutral-900) 7%, transparent),
+        0 18px 44px color-mix(in srgb, var(--aos-neutral-900) 12%, transparent);
+    --ao-shadow-drawer: -10px 0 35px color-mix(in srgb, var(--aos-neutral-900) 9%, transparent);
+
+    // ── Actions (buttons) ───────────────────────────────────────────────────
+    // primary: gradient fill, white text. secondary: outlined surface. ghost:
+    // transparent until hovered.
+    --ao-action-primary-bg: var(--aos-brand-primary-gradient);
+    --ao-action-primary-bg-hover: var(--aos-brand-primary-gradient);
+    --ao-action-primary-fg: var(--aos-neutral-0);
+    --ao-action-secondary-bg: var(--aos-neutral-0);
+    --ao-action-secondary-bg-hover: var(--aos-neutral-75);
+    --ao-action-secondary-fg: var(--aos-neutral-900);
+    --ao-action-secondary-border: var(--aos-neutral-200);
+    --ao-action-ghost-bg: transparent;
+    --ao-action-ghost-bg-hover: var(--aos-neutral-100);
+    --ao-action-ghost-fg: var(--aos-neutral-700);
+
+    // ── Chips (filter chips, removable filter chips) ────────────────────────
+    --ao-chip-bg: var(--aos-neutral-0);
+    --ao-chip-bg-hover: var(--aos-neutral-100);
+    --ao-chip-border: var(--aos-neutral-200);
+    --ao-chip-fg: var(--aos-neutral-700);
+    // Selected / removable filter chip: prototype .selected-filter-chip.
+    --ao-chip-selected-bg: var(--aos-indigo-50);
+    --ao-chip-selected-border: var(--aos-indigo-200);
+    --ao-chip-selected-fg: var(--aos-indigo-800);
+
+    // ── Inputs ──────────────────────────────────────────────────────────────
+    // Exact prototype .searchbox: rest/hover e8d8d5, focus-within dc8170 + 3px ring.
+    --ao-input-bg: var(--aos-neutral-0);
+    --ao-input-border: #e8d8d5;
+    --ao-input-border-hover: #e8d8d5;
+    --ao-input-border-focus: #dc8170;
+    --ao-input-focus-ring: 0 0 0 3px rgba(225, 92, 72, 0.12);
+    --ao-input-fg: #1b2431; // #search
+    --ao-input-placeholder: #9aa1aa;
+
+    // ── Chrome (topbar + sidebar) ───────────────────────────────────────────
+    // Dark in both themes. fg-muted for secondary topbar text; control-* for
+    // icon buttons, selectors and the sidebar toggle sitting on chrome.
+    --ao-chrome-fg: var(--aos-chrome-50);
+    --ao-chrome-title-fg: #f8f9ff; // page title in the top bar
+    --ao-chrome-fg-muted: var(--aos-chrome-300);
+    --ao-chrome-border: var(--aos-chrome-600);
+    --ao-chrome-control-bg: var(--aos-chrome-500);
+    --ao-chrome-control-bg-hover: var(--aos-chrome-700);
+    --ao-chrome-control-border: var(--aos-chrome-600);
+    --ao-chrome-toggle-border: var(--aos-chrome-550);
+    --ao-chrome-divider: var(--aos-chrome-650);
+    --ao-chrome-edge: var(--aos-chrome-950);
+    --ao-dept-bg: var(--aos-chrome-dept-bg);
+    --ao-dept-border: var(--aos-chrome-dept-border);
+    --ao-dept-bg-hover: var(--aos-chrome-dept-hover-bg);
+    --ao-dept-border-hover: var(--aos-chrome-dept-hover-border);
+    --ao-dept-label: #aeb6c5;
+    --ao-dept-inset: rgba(255, 255, 255, 0.063); // .department top highlight
+    --ao-avatar-bg: var(--aos-chrome-avatar-bg);
+    --ao-avatar-border: var(--aos-chrome-avatar-border);
+
+    // ── Navigation items (sidebar) ──────────────────────────────────────────
+    --ao-nav-item-fg: var(--aos-chrome-300);
+    --ao-nav-item-fg-hover: var(--aos-neutral-0);
+    --ao-nav-item-bg-hover: var(--aos-chrome-700);
+    --ao-nav-item-selected-bg: var(--aos-nav-selected-gradient);
+    --ao-nav-item-selected-fg: var(--aos-neutral-0);
+    --ao-nav-group-title-fg: var(--aos-chrome-title);
+
+    // ── Icon tile (.app-icon) ─────────────────────────────────────────────
+    --ao-tile-bg: linear-gradient(135deg, rgba(255, 223, 224, 0.82) 0%, rgba(255, 232, 237, 0.76) 47%, rgba(255, 226, 202, 0.82) 100%);
+    --ao-tile-border: rgba(237, 147, 150, 0.48);
+
+    // ── Status (alerts, pills, tags) ────────────────────────────────────────
+    --ao-status-success-bg: var(--aos-success-50);
+    --ao-status-success-fg: var(--aos-success-600);
+    --ao-status-success-border: var(--aos-success-200);
+    --ao-status-warning-bg: var(--aos-warning-50);
+    --ao-status-warning-fg: var(--aos-warning-700);
+    --ao-status-warning-border: var(--aos-warning-200);
+    --ao-status-danger-bg: var(--aos-danger-50);
+    --ao-status-danger-fg: var(--aos-danger-600);
+    --ao-status-danger-border: var(--aos-danger-200);
+    --ao-status-info-bg: var(--aos-info-50);
+    --ao-status-info-fg: var(--aos-info-600);
+    --ao-status-info-border: var(--aos-info-200);
+
+    // ── Toast ───────────────────────────────────────────────────────────────
+    --ao-toast-bg: var(--aos-neutral-800);
+    --ao-toast-fg: var(--aos-neutral-0);
+
+    // ── Tabs (.market-tab) ──────────────────────────────────────────────────
+    --ao-tab-fg: #697487;
+    --ao-tab-fg-hover: #273347;
+    --ao-tab-fg-selected: #202937;
+    --ao-tab-border: #e1e5eb; // .market-tabs-row underline
+    --ao-tab-indicator: linear-gradient(90deg, #d62942 0%, #ed6080 52%, #f58a43 100%); // selected tab's ::after
+
+    // ── Add-to-workspace button (.add-btn) and its added state ──────────────
+    --ao-add-bg: var(--aos-neutral-0);
+    --ao-add-fg: #404b59;
+    --ao-add-border: #e3e6eb;
+    --ao-add-done-bg: #edf8f2; // .add-btn.added
+    --ao-add-done-fg: #216847;
+    --ao-add-done-border: #d3ecdd;
+
+    // ── Page guide (#newHereGuide) ──────────────────────────────────────────
+    --ao-guide-bg: linear-gradient(110deg, #c72c3b 0%, #d83b40 43%, #e85843 69%, #e96a65 83%, #f18a4d 100%);
+    --ao-guide-border: rgba(183, 42, 56, 0.38);
+    --ao-guide-shadow: 0 3px 12px rgba(117, 29, 25, 0.063);
+    --ao-guide-fg: #ffffff;
+    --ao-guide-title-fg: #ffffff; // h2 and step titles
+    --ao-guide-eyebrow-fg: #ffd6c9;
+    --ao-guide-text-fg: #ffe5df;
+    --ao-guide-rule: rgba(255, 255, 255, 0.19); // .guide-steps top rule
+    --ao-guide-number-bg: rgba(255, 255, 255, 0.094); // .guide-number
+    --ao-guide-number-border: rgba(255, 255, 255, 0.314);
+    --ao-guide-show-fg: #c92c3f; // #guideShow
+
+    // ── Card extras ─────────────────────────────────────────────────────────
+    --ao-tile-glyph: #111111; // .app-icon svg
+    --ao-text-hint: #8a929c; // .hint, #resultCount, .rating-label
+    --ao-rating-score-fg: #39414d; // .rating b
+    --ao-star-on: #ffbf00;
+    --ao-empty-border: #dce0e6; // .empty
+    --ao-empty-fg: #7a8491;
+    --ao-empty-title-fg: var(--ao-text-heading);
+    --ao-empty-btn-fg: #353d49; // #emptyClear
+    --ao-empty-btn-border: #e1e4e9;
+    --ao-empty-btn-bg: var(--aos-neutral-0);
+    --ao-empty-btn-shadow: 0 1px 3px rgba(23, 33, 45, 0.043);
+    --ao-section-title-fg: var(--aos-neutral-900); // .section-heading h2, #drawer h2
+    --ao-card-title-fg: var(--aos-neutral-900); // .app-name
+    --ao-drawer-subtitle-fg: #8a929c; // .drawer-top p
+    --ao-filter-rating-label-fg: var(--ao-text-hint); // .rating-label
+    --ao-input-icon-fg: #737c88; // .searchbox svg
+    --ao-card-shadow: 0 1px 2px rgba(21, 27, 35, 0.02); // .app-card
+    --ao-card-foot-border: #f0f1f3; // .card-foot
+    --ao-star-off: #d7dce4; // .rating-stars-track
+    --ao-star-off-outline: #cbd0d9; // .star-off in the filter panel
+    --ao-card-featured-shadow: 0 2px 5px rgba(25, 42, 78, 0.055), 0 9px 24px rgba(33, 54, 101, 0.106), 0 20px 38px rgba(59, 82, 140, 0.035); // .app-card.featured-card
+    --ao-card-featured-shadow-hover: 0 4px 10px rgba(25, 42, 78, 0.075), 0 15px 32px rgba(33, 54, 101, 0.14), 0 25px 48px rgba(59, 82, 140, 0.05);
+
+    // ── Filter panel (.filters-panel) ───────────────────────────────────────
+    --ao-filter-panel-bg: var(--aos-neutral-0);
+    --ao-filter-panel-border: #e4e7ed;
+    --ao-filter-panel-shadow: none;
+    --ao-filter-title-fg: var(--aos-neutral-900); // .filter-heading strong
+    --ao-filter-clear-fg: #4e5ac6; // .filter-clear
+    --ao-filter-group-title-fg: #434b58; // .filter-group legend
+    --ao-filter-btn-border: var(--ao-input-border); // #filterToggle
+    --ao-filter-btn-fg: #353d49;
+    // #appDiscoveryBtn: a warm glass pill (the marketplace design's computed values).
+    --ao-action-discovery-bg: linear-gradient(110deg, rgba(255, 118, 102, 0.21) 0%, rgba(248, 115, 143, 0.17) 49%, rgba(255, 175, 94, 0.24) 100%);
+    --ao-action-discovery-bg-hover: linear-gradient(110deg, rgba(255, 118, 102, 0.28) 0%, rgba(248, 115, 143, 0.24) 49%, rgba(255, 175, 94, 0.31) 100%);
+    --ao-action-discovery-border: rgba(232, 103, 93, 0.32);
+    --ao-action-discovery-fg: #d84b5b;
+    --ao-action-discovery-shadow: 0 2px 8px rgba(199, 58, 65, 0.075);
+    --ao-action-discovery-shadow-hover: 0 4px 14px rgba(199, 58, 65, 0.12);
+    --ao-chip-remove-fg: #6672a8; // .chip-x
+
+    // ── Data table ──────────────────────────────────────────────────────────
+    // The prototype declares --aos-table-* in :root but draws no table. Radius is
+    // --ao-radius-md (8px, like cards and controls, by choice over its 16px); the 9px 16px cell padding is the later of its two
+    // --aos-table-cell-padding declarations, split because ag-Grid takes only the horizontal part.
+    --ao-table-header-bg: #fafafa; // --aos-table-header-bg
+    --ao-table-cell-bg: #ffffff; // --aos-table-cell-bg
+    --ao-table-grid: #e8e8e8; // --aos-table-grid (lines between rows)
+    --ao-table-border: #e5e5e5; // --aos-table-border (outer edge)
+    --ao-table-text: #171717; // --aos-table-text
+    --ao-table-muted: #a4a4a4; // --aos-table-muted
+    --ao-table-row-height: 42px; // --aos-table-row-height
+    --ao-table-header-height: 43px; // --aos-table-header-height
+    --ao-table-cell-pad-y: 9px; // --aos-table-cell-padding, block
+    --ao-table-cell-pad-x: 16px; // --aos-table-cell-padding, inline
+
+    // ── Checkbox (.aos-check) ───────────────────────────────────────────────
+    --ao-checkbox-bg: var(--aos-neutral-0);
+    --ao-checkbox-border: #bfc6d0;
+    --ao-checkbox-border-hover: #65758c;
+    --ao-checkbox-fg: #434a58; // .filter-option
+    --ao-checkbox-on-bg: #4560ed;
+    --ao-checkbox-on-border: #4560ed;
+    --ao-checkbox-on-fg: var(--aos-neutral-0);
+
+    // ── Detail drawer content (#drawerContent) ──────────────────────────────
+    --ao-drawer-action-bg: linear-gradient(105deg, #d62e43 0%, #e75177 52%, #f1843f 100%); // #drawerAction
+    --ao-drawer-action-border: transparent;
+    --ao-drawer-action-shadow: 0 4px 12px rgba(205, 66, 71, 0.18);
+    --ao-drawer-heading-fg: var(--aos-neutral-900); // h3, .detail-meta strong
+    --ao-drawer-text-fg: #68717e; // h3 + p
+    --ao-drawer-meta-label-fg: #929aa4; // .detail-meta span
+    --ao-drawer-rule: #eff0f2; // .detail-meta rules
+    --ao-drawer-note-bg: #f8f9fa; // .review-box
+    --ao-drawer-note-fg: #747d89;
+    --ao-drawer-bg: var(--aos-neutral-0); // #drawer
+    --ao-drawer-edge: transparent;
+    --ao-drawer-header-border: #eceef1; // #drawerHeader
+    --ao-drawer-close-bg: #f5f6f8; // .drawer-close
+    --ao-drawer-close-border: #e2e5eb;
+    --ao-drawer-close-fg: #222832;
+
+    // ── Chat panel (the assistant drawer, .va-*) ────────────────────────────
+    --ao-chat-reply-bg: #f6f7fc; // .va-reply
+    --ao-chat-reply-border: transparent; // .va-reply: the light theme draws no edge
+    --ao-chat-composer-border: #edf0f5; // .va-chat-entry top rule
+
+    // ── Assistant (voice orb, launcher, panel; .va-*) ───────────────────────
+    // The panel is measured from the rendered prototype at 1440x900 with the warm theme on. The orb is not the
+    // prototype's: it is the React rebuild's voice-orb.tsx, drawn in the brand's colours (same in both themes).
+    --ao-orb-crimson: #cd163f; // voice-orb.tsx CRIMSON: the thinking ribbons
+    --ao-orb-rose: #f0546e; // ROSE
+    --ao-orb-coral: #ee6a4e; // CORAL
+    --ao-orb-orange: #f39a4b; // ORANGE
+    --ao-orb-peach: #facdaf; // PEACH
+    // The same gradient stops as plain colours, for what the canvas draws over the core.
+    --ao-assist-bg: #fff; // .va-panel
+    --ao-assist-fg: #242c3c;
+    --ao-assist-edge: #edf0f6; // .va-panel border-left
+    --ao-assist-header-bg: transparent; // .va-header
+    --ao-assist-header-border: #edf0f5;
+    --ao-assist-title-fg: #242c3c; // .va-header-title
+    --ao-assist-heading-fg: #242c3c; // .va-content h2
+    --ao-assist-sub-fg: #818b9c; // .va-subtitle
+    --ao-assist-status-fg: #7b879b; // .va-status
+    --ao-assist-suggestion-bg: linear-gradient(125deg, rgba(255, 241, 239, 0.84), rgba(255, 235, 235, 0.7) 52%, rgba(255, 244, 231, 0.84)); // .va-prompts button
+    --ao-assist-suggestion-bg-hover: linear-gradient(120deg, #ffe4df, #ffebeb, #ffead9);
+    --ao-assist-suggestion-border: rgba(222, 100, 91, 0.23);
+    --ao-assist-suggestion-border-hover: #df8175;
+    --ao-assist-suggestion-fg: #9e3942;
+
+    // ── Create Agent wizard (AgentOS_Create_Agent_Clean_Layout_Inter) ──────
+    // The header band, the one card the step and its companion share, and the
+    // companion panel. Colours with an equal token use that token instead.
+    --ao-wizard-frame-border: #eae6e5; // .agent-stepbar, .agent-unified-panel
+    --ao-wizard-frame-shadow: 0 2px 10px rgba(66, 42, 34, 0.027);
+    --ao-wizard-divider: #f0ecea; // .panel-title, .agent-tab-header rules
+    --ao-wizard-step-done: #21965c; // .agent-step.done b
+    --ao-wizard-step-rule: #e9d5d1; // .agent-steps i
+    --ao-wizard-step-label: #3e4248; // .agent-step span
+    --ao-wizard-step-current-fg: #c73b37; // .agent-step.current
+    --ao-wizard-step-ring: #24262d; // .agent-step.current b
+    --ao-wizard-button-border: #e3dedd; // .agent-btn.secondary
+    --ao-wizard-next-bg: linear-gradient(105deg, #d63139 0%, #e84b5e 35%, #f0783c 100%); // .agent-btn.primary
+    --ao-wizard-next-shadow: 0 4px 12px rgba(214, 74, 67, 0.19);
+    --ao-wizard-field-label: #4e5058; // .agent-fields label
+    --ao-wizard-tab-fg: #85838d; // .agent-tab
+    --ao-wizard-tab-active: #22252b; // .agent-tab.active and its underline
+    --ao-wizard-tab-dot-bg: #e9ebee; // .tab-completion
+    --ao-wizard-tab-dot-ring: #d9dce1;
+    --ao-wizard-toolbar-bg: #fcfbfb; // .editor-toolbar
+    --ao-wizard-toolbar-fg: #565a62; // .format-buttons button
+    --ao-wizard-modes-bg: #f3f0ef; // .editor-modes
+    --ao-wizard-mode-active-bg: #fff;
+    --ao-wizard-mode-active-fg: #be4940;
+    --ao-wizard-enhance-bg: linear-gradient(110deg, #fff0f0, #fff1e6); // .agent-ai
+    --ao-wizard-enhance-border: #f1c8be;
+    --ao-wizard-enhance-fg: #c94c4b;
+    --ao-wizard-companion-bg: linear-gradient(145deg, rgba(253, 241, 241, 0.84) 0%, rgba(252, 239, 242, 0.8) 50%, rgba(255, 245, 235, 0.82) 100%); // .creation-companion
+    --ao-wizard-companion-edge: rgba(216, 117, 116, 0.14);
+    --ao-wizard-companion-rule: rgba(196, 123, 119, 0.12);
+    --ao-wizard-companion-fg: #25262b;
+    --ao-wizard-companion-heading: #28272b; // #companionTitle
+    --ao-wizard-companion-lead: #635b61; // #companionDescription
+    --ao-wizard-companion-muted: #a09da2; // .companion-heading span, .companion-bottom span
+    --ao-wizard-companion-eyebrow: #a6a0a1; // .suggestion-label, .next-label
+    --ao-wizard-companion-spark-bg: #fbe9e5; // .companion-spark
+    --ao-wizard-companion-spark-fg: #c1483e;
+    --ao-wizard-companion-toggle-bg: rgba(255, 255, 255, 0.45); // .companion-toggle
+    --ao-wizard-companion-toggle-border: rgba(179, 115, 113, 0.23);
+    --ao-wizard-companion-toggle-fg: #6c5c61;
+    --ao-wizard-companion-card-bg: rgba(255, 255, 255, 0.5); // .companion-suggestion
+    --ao-wizard-companion-card-border: rgba(196, 123, 119, 0.16);
+    --ao-wizard-companion-card-fg: #48464b; // #companionExample
+    --ao-wizard-companion-action-bg: #fff; // #companionApply
+    --ao-wizard-companion-action-border: #e6d6d0;
+    --ao-wizard-companion-action-fg: #ad4637;
+    --ao-wizard-companion-block-fg: #45434a; // .companion-next button
+    --ao-wizard-companion-block-number: #b2acb1;
+    --ao-wizard-companion-hide-fg: #69676e; // #companionCollapse
+    --ao-wizard-companion-restore-fg: #b64c42; // .companion-restore
+
+    // ═══ 3. SCALE TOKENS (not themed) ════════════════════════════════════════
+
+    // ── Spacing ─────────────────────────────────────────────────────────────
+    // 1..8 keep their original values; 4h / 6h are the prototype's 20 and 40.
+    --ao-space-1: 4px;
+    --ao-space-2: 8px;
+    --ao-space-3: 12px;
+    --ao-space-4: 16px;
+    --ao-space-half: 2px; // half of space-1: a name and the line under it, chips packed in a toolbar
+    --ao-space-3q: 10px;
+    --ao-space-4h: 20px;
+    --ao-space-5: 24px;
+    --ao-space-6: 32px;
+    --ao-space-6h: 40px;
+    --ao-space-7: 48px;
+    --ao-space-8: 64px;
+
+    // ── Radii ──────────────────────────────────────────────────
+    // Cards, inputs, nav items, department block: 8px = md. Buttons and
+    // chips are pills. tile = .app-icon (11px).
+    --ao-radius-xs: 4px;
+    --ao-radius-sm: 6px;
+    --ao-radius-md: 8px;
+    --ao-radius-top-icon: 9px; // .top-icon
+    --ao-radius-tile: 11px;
+    --ao-radius-lg: 12px;
+    --ao-radius-xl: 16px;
+    --ao-radius-pill: 999px;
+    --ao-font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas, monospace; // code in rendered Markdown
+
+    // ── Component dimensions (all measured from the prototype at 1440x900) ──
+    --ao-border-width: 0.8px; // every prototype hairline
+    --ao-control-height: 36px; // .searchbox, .btn, .department
+    --ao-control-height-sm: 30px; // .selected-filter-chip
+    --ao-control-pad-x: 12px; // .searchbox
+    --ao-button-pad-x: 13px; // .btn
+    --ao-icon-btn-sm: 26px; // .add-btn
+    --ao-icon-btn-top: 25px; // .top-icon
+    --ao-icon-btn-theme: 34px; // #themeToggle
+    --ao-icon-btn-toggle: 30px; // .sidebar-toggle
+    --ao-avatar-size: 32px; // .avatar
+    --ao-card-padding: 11px 12px; // .app-card
+    --ao-card-min-height: 120px;
+    --ao-card-min-width: 280px;
+    --ao-card-icon: 38px; // .app-icon
+    --ao-empty-pad: 60px 15px; // .empty
+    --ao-card-head-gap: 8px;
+    --ao-card-foot-pad: 9px;
+    --ao-grid-gap: 10px; // .grid
+    --ao-nav-link-height: 34px;
+    --ao-nav-link-pad-x: 10px;
+    --ao-nav-link-gap: 9px;
+    --ao-nav-icon: 15px;
+    --ao-nav-title-pad: 0 11px 7px;
+    --ao-sidebar-pad: 22px 9px 14px;
+    --ao-nav-section-pad-bottom: 12px;
+    --ao-nav-section-gap: 13px;
+    --ao-topbar-gap: 18px;
+    --ao-topbar-icons-gap: 11px; // .top-right
+    --ao-logo-height: 45px; // .brand img
+    // Splash (the self-drawing mark, ported from the React app's loader).
+    --ao-splash-logo-width: 176px;
+    --ao-splash-duration: 3.6s;
+    --ao-logo-glow: var(--aos-brand-500); // ring glow: the logo's orange
+    --ao-dept-height: 36px;
+    --ao-dept-pad-x: 11px;
+    --ao-dept-gap: 9px;
+    --ao-tab-height: 40px; // .market-tab
+    --ao-section-heading-gap: 10px;
+    --ao-page-gap: 18px;
+    --ao-drawer-header-pad: 20px 22px 17px; // #drawerHeader
+    --ao-drawer-body-pad: 18px 22px 24px; // #drawerContent
+    --ao-drawer-close-size: 28px; // .drawer-close
+    --ao-drawer-edge-width: 0px; // the dark theme draws an edge, the light one does not
+    --ao-chat-reply-pad: 14px; // .va-reply
+    --ao-chart-height: 320px; // no design element: the canvas height of a chart in an agent reply, as the existing app draws it
+    --ao-chat-composer-pad: 13px 17px 15px; // .va-chat-entry
+    // The pill input (ai-thinking-orb-clone: .mo-actor and its layers), re-coloured with the orb's palette.
+    --ao-pill-height: 60px; // PILL_H: the pill, and the ball it collapses into
+    --ao-pill-ring-width: 1px; // .mo-ring padding
+    --ao-pill-pad: 0 12px 0 22px; // .mo-input
+    --ao-pill-gap: 12px; // .mo-input
+    --ao-pill-spark: 18px; // .mo-spark
+    --ao-pill-glow-blur: 28px; // .mo-underglow
+    --ao-pill-glow-height: 30px;
+    --ao-pill-aurora-blur: 18px; // .mo-aurora i
+    --ao-pill-aurora-height: 34px;
+    --ao-pill-backdrop: blur(20px) saturate(140%); // .mo-surface
+    --ao-pill-drift: 14s; // @keyframes mo-drift
+    --ao-pill-spin: 8s; // @keyframes mo-spin
+    --ao-orb-size-voice: 176px; // the voice view's orb (the prototype's .va-orb-button): the ball fills its box, glow aside
+    --ao-orb-size-compact: 112px; // no design element: the same orb once a conversation fills the panel
+    --ao-orb-size-launcher: 56px; // the launcher's orb, in a 64px pill with 4px of padding (assistant-launcher.tsx: 52px in 6px)
+    --ao-launcher-size: 64px; // assistant-launcher.tsx: h-16
+    --ao-launcher-offset-x: 24px; // assistant-launcher.tsx: md:right-6
+    --ao-launcher-offset-y: 24px; // its resting distance from the foot of the screen
+    --ao-launcher-pad: 4px; // p-1.5 in assistant-launcher.tsx, less: the orb fills the pill
+    --ao-launcher-reach: 224px; // hover:max-w-56, the pill's width with its label
+    // The launcher's warm glass pill (design/marketplace.html .va-launcher, warm theme).
+    --ao-launcher-bg: linear-gradient(145deg, rgb(255 247 243 / 96%), rgb(255 220 218 / 88%) 54%, rgb(255 230 221 / 94%));
+    --ao-launcher-bg-hover: var(--ao-launcher-bg);
+    --ao-launcher-border: rgb(237 112 93 / 32%);
+    --ao-launcher-border-hover: var(--ao-launcher-border);
+    --ao-launcher-shadow: 0 12px 30px rgb(151 43 47 / 19%), inset 0 2px 3px rgb(255 255 255 / 95%), 0 0 0 4px rgb(248 117 94 / 8%);
+    --ao-launcher-fg: #923943;
+    --ao-launcher-backdrop: blur(18px) saturate(1.25);
+    --ao-assist-width: clamp(340px, 30vw, 420px); // .agentos-chat-panel: the in-flow chat column
+    --ao-assist-width-wide: clamp(520px, 45vw, 680px); // .agentos-chat-panel with the widened assistant
+    --ao-assist-header-height: 62px; // .va-header min-height
+    --ao-assist-header-pad: 10px 17px; // .va-header
+    --ao-assist-header-gap: 9px;
+    --ao-assist-title-size: 25px; // .va-content h2
+    --ao-assist-title-ls: -0.6px;
+    --ao-assist-sub-size: 13px; // .va-subtitle
+    --ao-assist-sub-width: 310px; // .va-subtitle max-width
+    --ao-assist-suggestion-pad: 6px 12px; // chips: one line each (.va-prompts button was 10px 12px)
+    --ao-assist-suggestion-gap: 6px; // .va-prompts was 9px
+    --ao-assist-suggestion-radius: var(--ao-radius-pill);
+    --ao-assist-peek-dot: 8px; // no design element: the dot on the shrunk sheet's bar
+    --ao-test-panel-cases-width: 280px; // the cases pane of the Test step: a list of questions, the results live on Test Metrics
+    --ao-run-history-runs-width: 360px; // no design element: the runs column of Run History (the existing app's default; draggable between 280 and 600)
+    --ao-run-history-chat-width: 360px; // no design element: the insights chat column of Run History (the existing app's default; draggable between 300 and 640)
+    --ao-wizard-step-min-height: 520px; // no design element: the least height a wizard step's panes get
+    // Workflow flow canvas. No design element: the existing app's canvas, re-pointed at theme tokens so both themes follow.
+    --ao-canvas-bg: var(--ao-bg-sunken); // the well the nodes sit on
+    --ao-canvas-dot: var(--ao-border-strong); // the dot grid
+    --ao-canvas-grid-size: 20px; // dot grid pitch, the existing app's
+    --ao-canvas-edge: var(--ao-border-strong); // a connection between two steps
+    --ao-canvas-edge-active: var(--ao-focus-ring-color); // a connection being drawn or hovered
+    --ao-canvas-approval: var(--ao-status-success-fg); // the ring on a step that waits for a human
+    --ao-canvas-handle-size: 14px; // the dots a connection starts and ends on, the existing app's
+    --ao-canvas-edge-label-max: 200px; // a connection's label pill before it truncates, the existing app's
+    --ao-canvas-edge-editor-width: 140px; // the inline box a connection's label is typed in, the existing app's
+    --ao-canvas-drop-min-height: 128px; // a configure-form drop zone with nothing dropped yet, the existing app's
+    --ao-canvas-drop-hint-max: 180px; // the hint line inside an empty drop zone, the existing app's
+    --ao-workflow-loading-height: 140px; // the skeleton card while a workflow opens, the existing app's spinner box
+    --ao-workflow-progress-width: 24rem; // the bar that follows plan generation, capped at 60% of the canvas
+    --ao-workflow-email-max: 220px; // the Outlook address shown beside the human-in-the-loop mode
+    --ao-workflow-field-max-height: 16rem; // a long read-only field in agent review before it scrolls
+    --ao-dialog-list-max-height: 12rem; // a pick list inside a dialog (approvers) before it scrolls
+    --ao-dialog-text-max-height: 10rem; // an agent message or generated SQL quoted in a dialog before it scrolls
+
+    // ── Marketplace layout (measured from marketplace.html at 1440x900) ─────
+    --ao-hit-target: 24px; // WCAG 2.2 minimum target size
+    --ao-dialog-width-wide: 520px;
+    --ao-dialog-width-lg: 760px; // no design element: the naming rules dialog (the existing app's L dialog)
+    --ao-dialog-width-xl: 1100px; // no design element: the agent details dialog, wide enough for its Test tab (the existing app's XL dialog)
+    --ao-tab-gap: 29px; // .market-tabs
+    --ao-tab-gap-below: 19px;
+    --ao-tab-pad: 0 2px 7px; // .market-tab
+    --ao-tab-indicator-height: 3px;
+    --ao-tab-gap-narrow: 20px; // at 650px and below
+    --ao-tab-height-narrow: 38px;
+
+    --ao-guide-radius: 17px; // .new-here-guide
+    --ao-guide-pad: 15px 23px 14px;
+    --ao-guide-pad-narrow: 18px; // at 800px and below
+    --ao-guide-gap-below: 24px;
+    --ao-guide-top-gap: 20px;
+    --ao-guide-actions-gap: 16px;
+    // The Workspace welcome's cards and its "Browse Marketplace" pill, on the guide's gradient.
+    --ao-guide-way-bg: rgb(255 255 255 / 12%);
+    --ao-guide-way-bg-hover: rgb(255 255 255 / 19%);
+    --ao-guide-way-border: rgb(255 255 255 / 48%);
+    --ao-guide-way-border-hover: rgb(255 255 255 / 65%);
+    --ao-guide-way-icon-bg: rgb(255 255 255 / 19%);
+    --ao-guide-way-icon-size: 32px; // .path-icon
+    --ao-guide-way-pad: 7px 10px; // .path-card
+    --ao-guide-way-gap: 9px;
+    --ao-guide-way-min-height: 54px;
+    --ao-guide-ways-gap: 10px; // .workspace-paths
+    --ao-guide-ways-top: 9px;
+    --ao-guide-browse-bg: #fff8f6;
+    --ao-guide-browse-bg-hover: #fff;
+    --ao-guide-browse-fg: #ad2934;
+    --ao-guide-browse-pad: 11px 20px;
+    --ao-guide-browse-shadow: 0 4px 15px rgba(99, 20, 25, 0.08);
+    // The Workspace welcome is a roomier banner than the other screens' guides.
+    --ao-guide-hero-radius: 20px; // .workspace-hero
+    --ao-guide-hero-pad: 22px;
+    --ao-guide-hero-top-gap: 28px;
+    --ao-guide-hero-border: rgba(183, 42, 56, 0.32);
+    --ao-guide-hero-shadow: 0 18px 42px rgba(183, 49, 53, 0.1);
+    --ao-guide-title-size: var(--ao-fs-190);
+    --ao-guide-title-gap: 3px;
+    --ao-guide-steps-pad: 11px; // .guide-steps padding-top and margin-top
+    --ao-guide-steps-gap: 18px;
+    --ao-guide-steps-gap-narrow: 13px;
+    --ao-guide-number-size: 28px; // .guide-number
+    --ao-step-size: 32px; // ao-stepper ring, the original wizard stepper's circle
+    --ao-step-rule-width: 60px; // ao-stepper connector between two rings
+    --ao-build-companion-width: 17.5rem; // ao-build-companion beside a wizard step
+    --ao-wizard-companion-width: 260px; // .creation-companion
+    --ao-wizard-companion-collapsed-width: 48px; // .creation-companion.collapsed
+    --ao-wizard-step-ring-size: 27px; // .agent-step b
+    --ao-wizard-control-height: 38px; // .agent-fields input, select
+    --ao-wizard-button-height: 35px; // .agent-btn
+    --ao-code-tree-width: 240px; // MCP builder file tree; the design has no code browser, sized to the drawer-width rhythm
+    --ao-code-pane-min-height: 420px; // MCP builder code panes; no design element, tall enough for ~25 lines
+    --ao-field-min-width: 180px; // connector parameter builder; the narrowest a name, label or type field gets before its row wraps
+    --ao-form-max-width: 760px; // connector creator publish step: a readable line length for the pre-publish summary
+    --ao-result-pane-width: 360px; // connector creator, review and test steps: the result column beside the code or form
+    --ao-guide-show-pad: 7px 2px;
+    --ao-tab-row-gap: 18px; // .market-tabs-row
+    --ao-tab-count-gap: 7px; // .market-tab: the label, then its count
+    --ao-tab-count-pad: 0 7px; // .count-pill
+    --ao-tab-count-min-width: 25px;
+    --ao-tab-count-bg: #eef1f4;
+    --ao-tab-count-fg: #8490a0;
+    --ao-tabs-search-width: 310px; // .workspace-search: at the tab row's far end
+    --ao-tabs-search-height: 34px;
+    --ao-tabs-search-lift: -5px; // the design nudges it up off the row's centre
+    --ao-toolbar-gap: 9px; // .toolbar
+    --ao-chips-gap: 6px; // .active-filter-chips
+    --ao-search-basis: 390px; // .searchbox: flex 1 1 390px, 240px to 580px
+    --ao-search-min: 240px;
+    --ao-search-max: 580px;
+    --ao-search-basis-narrow: 230px; // at 1050px and below
+    --ao-search-max-narrow: 330px;
+    --ao-chip-remove-gap: 9px; // .selected-filter-chip
+    --ao-chip-remove-pad: 8px;
+    // Chips kept compact (by request, under the design's 30px .selected-filter-chip): tags and statuses on
+    // cards read as labels, not buttons. Removable ones stay at the 24px minimum hit target.
+    --ao-chip-height: 22px;
+    --ao-chip-height-removable: 24px;
+    --ao-chip-pad-x: 8px;
+    --ao-chip-remove-size: 16px; // .chip-x
+    --ao-chip-remove-height: 18px;
+    --ao-filter-panel-pad: 15px; // .filters-panel
+    --ao-filter-panel-pull: -13px;
+    --ao-filter-heading-gap: 14px;
+    --ao-filter-groups-gap: 22px;
+    --ao-filter-group-title-gap: 10px;
+    --ao-filter-options-gap: 9px 12px;
+    --ao-filter-rating-min: 160px;
+    --ao-side-filter-width: 224px; // no design element: the category panel beside the Connection Profiles cards (the existing app's filter column)
+    --ao-card-logo-size: 48px; // no design element: a connection profile's logo tile (the existing app's shared entity-card tile)
+    --ao-field-row-input-basis: 160px; // no design element: a text box in a connection profile's field row, before the row wraps
+    --ao-field-row-type-basis: 150px; // no design element: the field-type select in that row
+    --ao-checkbox-size: 17px; // .aos-check
+    --ao-checkbox-radius: 5px;
+    --ao-checkbox-tick-width: 8px;
+    --ao-checkbox-tick-height: 5px;
+    --ao-checkbox-tick-stroke: 2px;
+    --ao-featured-gap-below: 23px; // #featured
+    --ao-catalog-gap-above: 4px; // .catalog-head
+    --ao-rating-gap: 5px; // .rating
+    --ao-ls-stars: 0.5px; // .rating-stars
+    --ao-ls-stars-lg: 1px; // .filter-stars
+    --ao-star-advance: 0.8333em; // width of the star glyph the design draws, per em of font size
+    --ao-tile-backdrop: blur(12px) saturate(1.4); // .app-icon
+    --ao-card-featured-lift: -2px; // .featured-card:hover
+    --ao-drawer-action-gap: 22px; // .drawer-action-row
+    --ao-drawer-section-gap: 26px; // feedback heading
+    --ao-drawer-meta-pad: 14px; // .detail-meta
+    --ao-drawer-meta-gap-below: 20px;
+    --ao-drawer-meta-label-gap: 5px;
+    --ao-drawer-note-pad: 12px 13px; // .review-box
+
+    // ── Layout ──────────────────────────────────────────────────────────────
+    // Collapsed sidebar is 66px; below 850px the prototype forces 72px.
+    --ao-topbar-height: 56px;
+    --ao-sidebar-width: 188px;
+    --ao-sidebar-width-collapsed: 66px;
+    --ao-topbar-title-offset: clamp(21px, calc(2.5vw + 2px), 40px); // .topbar .brand small: left = sidebar width + this (measured: 226px at 1440, 218 at 1100, 213 at 900), so the title heads the content column
+    --ao-content-gutter: 20px; // main padding
+    --ao-content-gutter-narrow: 16px; // main padding at 700px and below
+    --ao-content-max-width: 1500px;
+    --ao-drawer-width: 370px;
+    --ao-drawer-width-wide: 50vw; // no design element: logs and code are long lines, so the MCP screen asks for half the window
+
+    // ── Typography ─────────────────────────────────────────────
+    // Family lives in _ao-fonts.scss. Every value is one the prototype renders
+    // (getComputedStyle at 1440x900). Sizes are named by tenths of a px.
+    --ao-fs-90: 9px; // .nav-title, .dept-label
+    --ao-fs-95: 9.5px; // .card-foot (rating, users)
+    --ao-fs-100: 10px; // .app-type, .hint, .guide-eyebrow, .guide-number
+    --ao-fs-105: 10.5px; // .description
+    --ao-fs-110: 11px; // .nav-link, .dept-value, .guide-step p, chips
+    --ao-fs-115: 11.5px; // .app-name, #search
+    --ao-fs-120: 12px; // body, .btn, .guide-step strong
+    --ao-fs-125: 12.5px; // .btn-primary
+    --ao-fs-130: 13px; // drawer h3, .guide-show
+    --ao-fs-135: 13.5px; // .market-tab
+    --ao-fs-140: 14px; // .section-heading h2, .empty h3
+    --ao-fs-160: 16px; // .topbar .brand small at 680px and below
+    --ao-fs-170: 17px; // .chip-x
+    --ao-fs-180: 18px; // drawer h2
+    --ao-fs-190: 19px; // .new-here-guide h2
+    --ao-fs-210: 21px; // .brand small (page title in the top bar), .path-icon numeral
+    --ao-fs-230: 23px; // .workspace-hero h1
+    --ao-fw-400: 400;
+    --ao-fw-450: 450; // .nav-link
+    --ao-fw-520: 520; // inactive .market-tab
+    --ao-fw-550: 550; // .dept-value
+    --ao-fw-600: 600; // selected nav, .selected-filter-chip
+    --ao-fw-620: 620; // .rating b
+    --ao-fw-650: 650; // .nav-title, page title, .btn-primary
+    --ao-fw-680: 680; // .app-name, section heading
+    --ao-fw-700: 700; // .btn, .dept-label, .market-tab
+    --ao-fw-750: 750; // .guide-number, guide h2
+    --ao-fw-800: 800; // .guide-eyebrow
+    --ao-lh-100: 1; // page title
+    --ao-lh-120: 1.2; // .btn
+    --ao-lh-125: 1.25; // .market-tab
+    --ao-lh-135: 1.35; // .description
+    --ao-lh-140: 1.4; // body and most text
+    --ao-lh-150: 1.5; // drawer paragraph
+    --ao-lh-155: 1.55; // guide paragraphs
+    --ao-ls-body: -0.005em; // body
+    --ao-ls-title: -0.025em; // page title, section heading, drawer h2
+    --ao-ls-guide-title: -0.02em;
+    --ao-ls-tab: -0.015em;
+    --ao-ls-eyebrow: 0.095em; // .guide-eyebrow
+    --ao-ls-nav-title: 0.13em; // .nav-title
+    --ao-ls-dept: 0.07em; // .dept-label
+
+    // ── Motion ──────────────────────────────────────────────────────────────
+    // One easing for entering (decelerate), one for exiting (accelerate), one
+    // spring-ish for direct manipulation, one for drawers and the sidebar.
+    --ao-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ao-ease-in: cubic-bezier(0.4, 0, 1, 1);
+    --ao-ease-standard: cubic-bezier(0.4, 0, 0.2, 1); // even both ways: a size that grows and shrinks back
+    --ao-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+    --ao-ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ao-dur-instant: 90ms;
+    --ao-dur-fast: 160ms;
+    --ao-dur-base: 240ms; // prototype sidebar / drawer slide is 220ms
+    --ao-dur-slow: 380ms;
+
+    // ── Z-index layers ──────────────────────────────────────────────────────
+    // Topbar sits above overlay and drawer because both start below it.
+    --ao-z-sticky: 5; // a screen's controls held at the top while its list scrolls under them
+    --ao-z-sidebar: 10;
+    --ao-z-dropdown: 150;
+    --ao-z-overlay: 1000;
+    --ao-z-drawer: 1100;
+    --ao-z-topbar: 1200;
+    --ao-z-toast: 1300;
+    // The toast (the design's .toast): a dark bar at the foot of the screen.
+    --ao-toast-bg: #222a36;
+    --ao-toast-fg: #fff;
+    --ao-toast-close-fg: rgb(255 255 255 / 70%);
+    --ao-toast-border: transparent;
+    --ao-toast-shadow: 0 8px 30px rgb(0 0 0 / 13%);
+    --ao-toast-radius: 12px;
+    --ao-toast-pad: 12px 18px;
+    --ao-toast-offset-y: 25px;
+    --ao-toast-success: var(--aos-success-300);
+    --ao-toast-info: var(--aos-info-300);
+    --ao-toast-warning: var(--aos-warning-300);
+    --ao-toast-error: var(--aos-danger-300);
+
+    // ═══ 4. LEGACY NAMES ═════════════════════════════════════════════════════
+    // Kept so existing references keep working; prefer the semantic names.
+
+    // legacy: --ao-brand-* is the old red ramp name; now the warm ramp.
+    --ao-brand-50: var(--aos-brand-50);
+    --ao-brand-100: var(--aos-brand-100);
+    --ao-brand-200: var(--aos-brand-200);
+    --ao-brand-300: var(--aos-brand-300);
+    --ao-brand-400: var(--aos-brand-400);
+    --ao-brand-500: var(--aos-brand-500);
+    --ao-brand-600: var(--aos-brand-600);
+    --ao-brand-700: var(--aos-brand-700);
+    --ao-brand-800: var(--aos-brand-800);
+    --ao-brand-900: var(--aos-brand-900);
+
+    // legacy: single violet accent for AI-authored marks; see --aos-violet-*.
+    --ao-accent-400: var(--aos-violet-400);
+    --ao-accent-500: var(--aos-violet-500);
+    --ao-accent-600: var(--aos-violet-600);
+
+    // legacy: raw neutral ramp. Theme-invariant, so components that use it
+    // directly do not follow the dark theme; prefer --ao-bg-* / --ao-text-*.
+    --ao-neutral-0: var(--aos-neutral-0);
+    --ao-neutral-25: var(--aos-neutral-25);
+    --ao-neutral-50: var(--aos-neutral-50);
+    --ao-neutral-100: var(--aos-neutral-100);
+    --ao-neutral-200: var(--aos-neutral-200);
+    --ao-neutral-300: var(--aos-neutral-300);
+    --ao-neutral-400: var(--aos-neutral-400);
+    --ao-neutral-500: var(--aos-neutral-500);
+    --ao-neutral-600: var(--aos-neutral-600);
+    --ao-neutral-700: var(--aos-neutral-700);
+    --ao-neutral-800: var(--aos-neutral-800);
+    --ao-neutral-900: var(--aos-neutral-900);
+
+    // legacy: single-value status colours (foreground / tint). --ao-info used
+    // to be the brand red; it is now the info blue.
+    --ao-success: var(--ao-status-success-fg);
+    --ao-success-bg: var(--ao-status-success-bg);
+    --ao-warning: var(--ao-status-warning-fg);
+    --ao-warning-bg: var(--ao-status-warning-bg);
+    --ao-danger: var(--ao-status-danger-fg);
+    --ao-danger-bg: var(--ao-status-danger-bg);
+    --ao-info: var(--ao-status-info-fg);
+    --ao-info-bg: var(--ao-status-info-bg);
+
+    // legacy: pre-semantic surface / text / border names.
+    --ao-bg: var(--ao-bg-canvas);
+    --ao-surface: var(--ao-bg-surface);
+    --ao-surface-sunken: var(--ao-bg-sunken);
+    --ao-surface-raised: var(--ao-bg-raised);
+    --ao-text: var(--ao-text-primary);
+    --ao-border: var(--ao-border-default);
+
+    // legacy: gradients. brand ends on 600 (4.61:1 white) so text stays AA.
+    --ao-gradient-brand: linear-gradient(135deg, var(--aos-brand-800) 0%, var(--aos-brand-700) 52%, var(--aos-brand-600) 100%);
+    --ao-gradient-ai: linear-gradient(135deg, var(--aos-brand-600) 0%, var(--aos-violet-400) 100%);
+    --ao-gradient-sheen: linear-gradient(
+        120deg,
+        color-mix(in srgb, var(--aos-neutral-0) 0%, transparent) 30%,
+        color-mix(in srgb, var(--aos-neutral-0) 45%, transparent) 50%,
+        color-mix(in srgb, var(--aos-neutral-0) 0%, transparent) 70%
+    );
+    --ao-shadow-brand: 0 6px 20px color-mix(in srgb, var(--aos-brand-700) 28%, transparent);
+
+    // ── On-dark (sign-in page) ──────────────────────────────────────────────
+    // The sign-in page is dark in both themes, so these never change with
+    // data-theme. Hairlines and fills over the dark brand backdrop; text there
+    // uses neutral-100..300 (all above 7:1), not alphas.
+    --ao-on-dark-05: color-mix(in srgb, var(--aos-neutral-0) 5%, transparent);
+    --ao-on-dark-08: color-mix(in srgb, var(--aos-neutral-0) 8%, transparent);
+    --ao-on-dark-12: color-mix(in srgb, var(--aos-neutral-0) 12%, transparent);
+    --ao-on-dark-16: color-mix(in srgb, var(--aos-neutral-0) 16%, transparent);
+    --ao-on-dark-20: color-mix(in srgb, var(--aos-neutral-0) 20%, transparent);
+    --ao-on-dark-35: color-mix(in srgb, var(--aos-neutral-0) 35%, transparent);
+    --ao-scrim-20: color-mix(in srgb, var(--aos-black) 20%, transparent);
+    --ao-focus-ring-on-dark: 0 0 0 3px color-mix(in srgb, var(--aos-brand-300) 70%, transparent);
+    --ao-shadow-panel-dark:
+        0 1px 0 color-mix(in srgb, var(--aos-neutral-0) 8%, transparent) inset,
+        0 24px 60px color-mix(in srgb, var(--aos-black) 55%, transparent);
+    --ao-danger-on-dark: var(--aos-danger-300);
+    --ao-warning-on-dark: var(--aos-warning-300);
+}
+
+// ═══ DARK THEME ══════════════════════════════════════════════════════════════
+// Only semantic tokens change; primitives, scale and legacy on-dark names do not.
+// Derived from the prototype's "comprehensive dark warm theme" rules.
+:root[data-theme='dark'],
+// Any element can opt its subtree into the dark theme (e.g. the always-dark
+// login panel). Tokens composed from other tokens are redeclared at the end
+// of this block, because a custom property resolves where it is declared.
+[data-theme='dark'] {
+    color-scheme: dark;
+
+    // Surfaces: canvas 14151b, cards 24232d, raised/input 292630, hover 332a34,
+    // selected 60313c (selected chip), chrome 1b1d27 flat (no sheen in dark).
+    --ao-bg-canvas: var(--aos-ink-950);
+    --ao-bg-surface: var(--aos-ink-850);
+    --ao-bg-raised: var(--aos-ink-800);
+    --ao-bg-sunken: var(--aos-ink-950);
+    --ao-bg-hover: var(--aos-ink-750);
+    --ao-bg-selected: var(--aos-rose-900);
+    --ao-bg-chrome: var(--aos-ink-900);
+    --ao-bg-topbar: var(--aos-ink-900);
+
+    // Borders: subtle 3d3740 (chrome hairline), default 51434c (card edge),
+    // strong 8a6c7a (add-button edge; 3.19 on raised, 3.33 on surface, 3.91 on canvas).
+    --ao-border-subtle: var(--aos-ink-700);
+    --ao-border-default: var(--aos-ink-600);
+    --ao-border-strong: var(--aos-ink-500);
+    --ao-border-hover: var(--aos-ink-500);
+
+    // Text on --ao-bg-surface (24232d): primary 13.65, secondary 7.38 (card
+    // description), muted 6.16 (placeholder), link 7.61. Disabled is exempt.
+    --ao-text-primary: var(--aos-ink-50);
+    --ao-text-heading: var(--aos-ink-50);
+    --ao-text-secondary: var(--aos-ink-300);
+    --ao-text-muted: var(--aos-ink-400);
+    --ao-logo-letters-filter: none;
+    --ao-text-subtle: #b9b0ba;
+    --ao-card-type-fg: #b9b0ba;
+    --ao-card-meta-fg: #aaa2ad;
+    --ao-nav-item-selected-bg: var(--aos-nav-selected-gradient-dark);
+    --ao-text-disabled: var(--aos-ink-500);
+    --ao-text-link: var(--aos-brand-300);
+
+    // Focus: prototype uses coral f38a83; brand-300 is the nearest ramp step.
+    --ao-focus-ring-color: var(--aos-brand-300);
+    --ao-glass-bg: color-mix(in srgb, var(--aos-ink-850) 72%, transparent);
+    --ao-glass-border: color-mix(in srgb, var(--aos-neutral-0) 8%, transparent);
+
+    // Elevation: black shadows (card 0 3px 15px, filter panel 0 12px 30px,
+    // va-panel -12px 0 26px -14px).
+    --ao-shadow-xs: 0 1px 2px color-mix(in srgb, var(--aos-black) 30%, transparent);
+    --ao-shadow-sm:
+        0 1px 2px color-mix(in srgb, var(--aos-black) 30%, transparent),
+        0 3px 15px color-mix(in srgb, var(--aos-black) 18%, transparent);
+    --ao-shadow-md:
+        0 2px 4px color-mix(in srgb, var(--aos-black) 30%, transparent),
+        0 8px 20px color-mix(in srgb, var(--aos-black) 28%, transparent);
+    --ao-shadow-lg:
+        0 4px 8px color-mix(in srgb, var(--aos-black) 32%, transparent),
+        0 12px 30px color-mix(in srgb, var(--aos-black) 40%, transparent);
+
+    // Actions: primary gradient is unchanged (already AA). Secondary follows
+    // the dark .btn / #filterToggle rule: fill 292630, edge 51434c, text f4eff2.
+    --ao-action-secondary-bg: var(--aos-ink-800);
+    --ao-action-secondary-bg-hover: var(--aos-ink-750);
+    --ao-action-secondary-fg: var(--aos-ink-50);
+    --ao-action-secondary-border: var(--aos-ink-600);
+    --ao-action-ghost-bg-hover: var(--aos-ink-750);
+    --ao-action-ghost-fg: var(--aos-ink-200);
+
+    // Chips: .filter-chip bg 332a34 / border 65505c / text e8d9df; pressed
+    // 60313c / d76c72 / ffe9e3 (border 51434c used for rest: nearest step).
+    --ao-chip-bg: var(--aos-ink-750);
+    --ao-chip-bg-hover: var(--aos-ink-700);
+    --ao-chip-border: var(--aos-ink-600);
+    --ao-chip-fg: var(--aos-ink-100);
+    --ao-chip-selected-bg: var(--aos-ink-750);
+    --ao-chip-selected-border: var(--aos-ink-650);
+    --ao-chip-selected-fg: #e8d9df;
+
+    // Exact prototype dark .searchbox: bg 292630, border 62505a, hover ae6a72,
+    // focus e17a75, placeholder aaa0ad.
+    --ao-input-bg: var(--aos-ink-800);
+    --ao-input-border: #62505a;
+    --ao-input-border-hover: #ae6a72;
+    --ao-input-border-focus: #e17a75;
+    --ao-input-fg: #f1e9ed;
+    --ao-input-placeholder: #aaa0ad;
+
+    // Chrome: topbar / sidebar 1b1d27, hairline 3d3740, text f4eff2; toggle
+    // 302a33 / 55434a -> ink-750 / ink-600.
+    --ao-chrome-fg: var(--aos-ink-50);
+    --ao-chrome-fg-muted: var(--aos-ink-300);
+    --ao-chrome-border: var(--aos-ink-700);
+    --ao-chrome-control-bg: var(--aos-ink-750);
+    --ao-chrome-control-bg-hover: var(--aos-ink-700);
+    --ao-chrome-control-border: var(--aos-ink-600);
+
+    // Nav: .nav-link text bcb9c3 -> ink-300, hover bg 30262d -> ink-750 and
+    // text fff0ed, group title 9c929c -> ink-400. Selected gradient is the
+    // shared primitive (prototype bf3043 -> dc4a43 -> ee8552, darkened to AA).
+    --ao-nav-item-fg: #bcb9c3; // prototype dark .nav-link
+    --ao-nav-item-bg-hover: var(--aos-ink-750);
+    --ao-nav-group-title-fg: #9c929c; // prototype dark .nav-title
+    --ao-chrome-divider: var(--aos-ink-700);
+    --ao-chrome-edge: var(--aos-ink-700);
+    --ao-chrome-toggle-border: var(--aos-ink-600);
+
+    // Icon tile: prototype dark .app-icon.
+    --ao-tile-bg: linear-gradient(135deg, rgba(229, 83, 90, 0.24), rgba(225, 105, 93, 0.2) 60%, rgba(239, 140, 90, 0.2));
+    --ao-tile-border: rgba(239, 139, 131, 0.43);
+
+    // Status: added-state rule gives success bg 2b4439 / border 66947a / fg
+    // baf0cd. Warning (f0c674), danger (f2a0a0) fg come from the on-dark
+    // values; info and the bg/border of the other three are derived tints.
+    --ao-status-success-bg: var(--aos-success-900);
+    --ao-status-success-fg: var(--aos-success-300);
+    --ao-status-success-border: var(--aos-success-400);
+    --ao-status-warning-bg: var(--aos-warning-900);
+    --ao-status-warning-fg: var(--aos-warning-300);
+    --ao-status-warning-border: var(--aos-warning-400);
+    --ao-status-danger-bg: var(--aos-danger-900);
+    --ao-status-danger-fg: var(--aos-danger-300);
+    --ao-status-danger-border: var(--aos-danger-400);
+    --ao-status-info-bg: var(--aos-info-900);
+    --ao-status-info-fg: var(--aos-info-300);
+    --ao-status-info-border: var(--aos-info-400);
+
+    // Toast has no dark rule in the prototype (it stays 222a36). That vanishes
+    // on a dark canvas, so it takes the raised fill with a lighter edge.
+    --ao-toast-bg: var(--aos-ink-750);
+    --ao-toast-fg: var(--aos-ink-50);
+
+    // Marketplace: tabs, add button, filter panel, checkbox, drawer content.
+    --ao-tab-fg: #ada7b2;
+    --ao-tab-fg-hover: #fff0ef;
+    --ao-tab-fg-selected: #fff0ef;
+    --ao-tab-border: #413b44;
+    --ao-tab-indicator: linear-gradient(90deg, #d72e46 0%, #ed647b 42%, #f18a4c 100%);
+    --ao-add-bg: #332c38;
+    --ao-add-fg: #ead3d7;
+    --ao-add-border: var(--aos-ink-500);
+    --ao-add-done-bg: var(--ao-status-success-bg);
+    --ao-add-done-fg: var(--ao-status-success-fg);
+    --ao-add-done-border: var(--ao-status-success-border);
+
+    --ao-guide-title-fg: #edf2fb;
+    --ao-guide-show-fg: #ff998c;
+    --ao-guide-hero-border: rgba(233, 116, 104, 0.26);
+    --ao-guide-hero-shadow: 0 20px 46px rgba(0, 0, 0, 0.22);
+    --ao-tab-count-bg: #2a2933;
+    --ao-tab-count-fg: #aaa6b0;
+    --ao-tile-glyph: #e6e4e8;
+    --ao-input-icon-fg: #c6b3bd;
+    --ao-card-shadow: 0 3px 15px rgba(7, 5, 10, 0.18);
+    --ao-card-foot-border: #51454f;
+    --ao-rating-score-fg: var(--aos-ink-100);
+    --ao-card-featured-shadow: var(--ao-card-shadow);
+    --ao-card-featured-shadow-hover: var(--ao-shadow-md);
+    --ao-filter-panel-bg: #26232d;
+    --ao-filter-panel-border: #58434d;
+    --ao-filter-panel-shadow: 0 12px 30px rgba(7, 3, 8, 0.32);
+
+    // The prototype has no dark table; re-pointed at the dark semantic scale:
+    // cells = surface, header = raised, lines = border-subtle, edge = border-default.
+    --ao-table-header-bg: var(--ao-bg-raised);
+    --ao-table-cell-bg: var(--ao-bg-surface);
+    --ao-table-grid: var(--ao-border-subtle);
+    --ao-table-border: var(--ao-border-default);
+    --ao-table-text: var(--ao-text-primary);
+    --ao-table-muted: var(--ao-text-muted);
+    --ao-filter-title-fg: #f0f4ff;
+    --ao-filter-clear-fg: #a8baff;
+    --ao-empty-border: #5b4550;
+    --ao-empty-fg: #b4bac6;
+    --ao-empty-title-fg: #edf2fb;
+    --ao-empty-btn-fg: #e2e8f4;
+    --ao-empty-btn-border: #465268;
+    --ao-empty-btn-bg: #252d3c;
+    --ao-section-title-fg: #edf2fb;
+    --ao-card-title-fg: #f7f1f3;
+    --ao-drawer-subtitle-fg: #b4c1d6;
+    --ao-filter-rating-label-fg: #c0ccdf;
+    --ao-filter-group-title-fg: #c7d3e8;
+    --ao-filter-btn-fg: #f1e9ed;
+    --ao-action-discovery-bg: linear-gradient(110deg, rgba(219, 62, 65, 0.27), rgba(226, 70, 119, 0.25), rgba(240, 126, 53, 0.24));
+    --ao-action-discovery-bg-hover: linear-gradient(110deg, rgba(219, 62, 65, 0.34), rgba(226, 70, 119, 0.32), rgba(240, 126, 53, 0.31));
+    --ao-action-discovery-border: rgba(244, 127, 111, 0.46);
+    --ao-action-discovery-fg: #ff9d9f;
+    --ao-action-discovery-shadow: 0 2px 12px rgba(34, 12, 20, 0.35);
+    --ao-action-discovery-shadow-hover: 0 4px 16px rgba(34, 12, 20, 0.45);
+    --ao-checkbox-bg: #312a34;
+    --ao-checkbox-border: #947581;
+    --ao-checkbox-border-hover: #947581;
+    --ao-checkbox-fg: #c0ccdf;
+    --ao-checkbox-on-bg: #d54a57;
+    --ao-checkbox-on-border: #ec8983;
+    --ao-drawer-action-border: rgba(242, 141, 112, 0.5);
+    --ao-drawer-action-shadow: 0 5px 15px rgba(194, 56, 67, 0.2);
+    --ao-drawer-heading-fg: #edf2fc;
+    --ao-drawer-text-fg: #b4c1d6;
+    --ao-drawer-meta-label-fg: #b9aab6;
+    --ao-drawer-rule: #584550;
+    --ao-drawer-note-bg: #322a35;
+    --ao-drawer-note-fg: #d7c6cf;
+    --ao-drawer-bg: #231f29;
+    --ao-drawer-edge: #503e48;
+    --ao-drawer-edge-width: var(--ao-border-width);
+    --ao-drawer-header-border: #503e48;
+    --ao-drawer-close-bg: #382c37;
+    --ao-drawer-close-border: #6a4b59;
+    --ao-drawer-close-fg: #f8e6e9;
+
+    --ao-chat-reply-bg: #302630; // body.aos-dark .va-reply
+    --ao-chat-reply-border: #61444f;
+    --ao-chat-composer-border: #4b3943; // body.aos-dark .va-chat-entry
+
+    --ao-toast-bg: #2b3342; // lifted off the dark page, and edged
+    --ao-toast-border: rgb(255 255 255 / 12%);
+    --ao-toast-shadow: 0 8px 30px rgb(0 0 0 / 40%);
+    --ao-launcher-bg: rgb(30 40 61 / 72%); // body.aos-dark #vaLauncher
+    --ao-launcher-bg-hover: rgb(39 49 75 / 86%);
+    --ao-launcher-border: rgb(118 139 186 / 42%);
+    --ao-launcher-border-hover: rgb(143 160 211 / 55%);
+    --ao-launcher-shadow: 0 12px 32px rgb(0 0 0 / 28%), 0 3px 12px rgb(64 76 146 / 14%);
+    --ao-launcher-fg: #e5ebfb;
+    --ao-launcher-backdrop: blur(20px) saturate(130%);
+    --ao-assist-bg: #211e27; // body.aos-dark .va-panel
+    --ao-assist-fg: #f6edf0;
+    --ao-assist-edge: #4b3943;
+    --ao-assist-header-bg: #29232d; // body.aos-dark .va-header
+    --ao-assist-header-border: #4b3943;
+    --ao-assist-title-fg: #f2f3f7;
+    --ao-assist-heading-fg: #f2f3f7;
+    --ao-assist-sub-fg: #aeb4c1;
+    --ao-assist-status-fg: #aeb4c1;
+    --ao-assist-suggestion-bg: #352933; // body.aos-dark .va-prompts button
+    --ao-assist-suggestion-bg-hover: #49303b;
+    --ao-assist-suggestion-border: #78515d;
+    --ao-assist-suggestion-border-hover: #d67877;
+    --ao-assist-suggestion-fg: #f8d6d1;
+
+    // Create Agent wizard: the design's dark pass (body.aos-dark), on this theme's surfaces.
+    --ao-wizard-frame-border: var(--ao-border-default);
+    --ao-wizard-frame-shadow: none;
+    --ao-wizard-divider: var(--ao-border-subtle);
+    --ao-wizard-step-done: #24955e;
+    --ao-wizard-step-rule: var(--ao-border-default);
+    --ao-wizard-step-label: var(--ao-text-secondary);
+    --ao-wizard-step-current-fg: #ff9b8b;
+    --ao-wizard-step-ring: #f1f1f3;
+    --ao-wizard-button-border: #4a4c57;
+    --ao-wizard-next-shadow: none;
+    --ao-wizard-field-label: var(--ao-text-secondary);
+    --ao-wizard-tab-fg: #b7b6c0;
+    --ao-wizard-tab-active: #f5f5f6;
+    --ao-wizard-tab-dot-bg: #4a4d55;
+    --ao-wizard-tab-dot-ring: #8b8d97;
+    --ao-wizard-toolbar-bg: var(--ao-bg-sunken);
+    --ao-wizard-toolbar-fg: var(--ao-text-secondary);
+    --ao-wizard-modes-bg: var(--ao-bg-hover);
+    --ao-wizard-mode-active-bg: #42424d;
+    --ao-wizard-mode-active-fg: #ffab95;
+    --ao-wizard-enhance-bg: rgba(218, 113, 105, 0.16);
+    --ao-wizard-enhance-border: rgba(218, 113, 105, 0.45);
+    --ao-wizard-enhance-fg: #ffab95;
+    --ao-wizard-companion-bg: linear-gradient(145deg, rgba(59, 40, 45, 0.91) 0%, rgba(57, 40, 49, 0.91) 50%, rgba(61, 45, 39, 0.91) 100%);
+    --ao-wizard-companion-edge: rgba(220, 119, 119, 0.17);
+    --ao-wizard-companion-rule: #393b43;
+    --ao-wizard-companion-fg: #eee;
+    --ao-wizard-companion-heading: #edf2fb;
+    --ao-wizard-companion-lead: #c9bec3;
+    --ao-wizard-companion-muted: #a8a2a7;
+    --ao-wizard-companion-eyebrow: #a6a0a1;
+    --ao-wizard-companion-spark-bg: rgba(251, 233, 229, 0.12);
+    --ao-wizard-companion-spark-fg: #ff9b8b;
+    --ao-wizard-companion-toggle-bg: rgba(255, 255, 255, 0.07);
+    --ao-wizard-companion-toggle-border: rgba(255, 255, 255, 0.13);
+    --ao-wizard-companion-toggle-fg: #e1d3d6;
+    --ao-wizard-companion-card-bg: rgba(42, 36, 43, 0.6);
+    --ao-wizard-companion-card-border: rgba(218, 113, 105, 0.23);
+    --ao-wizard-companion-card-fg: #e1d3d6;
+    --ao-wizard-companion-action-bg: rgba(255, 255, 255, 0.07);
+    --ao-wizard-companion-action-border: rgba(218, 113, 105, 0.45);
+    --ao-wizard-companion-action-fg: #ffab95;
+    --ao-wizard-companion-block-fg: #d7d5d8;
+    --ao-wizard-companion-block-number: #8f8890;
+    --ao-wizard-companion-hide-fg: #c9bec3;
+    --ao-wizard-companion-restore-fg: #ff9b8b;
+    --ao-shadow-drawer: -14px 0 36px rgba(0, 0, 0, 0.28);
+    --ao-scrim: rgba(4, 8, 18, 0.58);
+
+    // Composites re-resolved against this block's values.
+    --ao-skeleton-base: color-mix(in srgb, var(--ao-text-primary) 6%, transparent);
+    --ao-skeleton-highlight: color-mix(in srgb, var(--ao-text-primary) 2.5%, transparent);
+    --ao-focus-ring: 0 0 0 2px var(--ao-bg-surface), 0 0 0 5px color-mix(in srgb, var(--ao-focus-ring-color) 33%, transparent);
+    --ao-success: var(--ao-status-success-fg);
+    --ao-success-bg: var(--ao-status-success-bg);
+    --ao-warning: var(--ao-status-warning-fg);
+    --ao-warning-bg: var(--ao-status-warning-bg);
+    --ao-danger: var(--ao-status-danger-fg);
+    --ao-danger-bg: var(--ao-status-danger-bg);
+    --ao-info: var(--ao-status-info-fg);
+    --ao-info-bg: var(--ao-status-info-bg);
+    --ao-bg: var(--ao-bg-canvas);
+    --ao-surface: var(--ao-bg-surface);
+    --ao-surface-sunken: var(--ao-bg-sunken);
+    --ao-surface-raised: var(--ao-bg-raised);
+    --ao-text: var(--ao-text-primary);
+    --ao-border: var(--ao-border-default);
+}
+
+// Everything below is opt-in: nothing here restyles a toolkit component
+// globally. Screens apply these classes deliberately.
+
+// A page-level surface that reads as a card without the toolkit's chrome.
+.ao-surface {
+    background: var(--ao-bg-surface);
+    border: 1px solid var(--ao-border-default);
+    border-radius: var(--ao-radius-lg);
+    box-shadow: var(--ao-shadow-sm);
+}
+
+.ao-surface--interactive {
+    cursor: pointer;
+    transition:
+        border-color var(--ao-dur-fast) var(--ao-ease-out),
+        box-shadow var(--ao-dur-base) var(--ao-ease-out),
+        transform var(--ao-dur-base) var(--ao-ease-out);
+
+    &:hover {
+        border-color: var(--ao-brand-300);
+        box-shadow: var(--ao-shadow-md);
+        transform: translateY(-2px);
+    }
+
+    &:focus-visible {
+        box-shadow: var(--ao-focus-ring);
+        outline: none;
+    }
+
+    &:active {
+        transform: translateY(0);
+    }
+}
+
+// Frosted panel for anything floating over the canvas or a gradient.
+.ao-glass {
+    backdrop-filter: blur(14px) saturate(140%);
+    background: var(--ao-glass-bg);
+    border: 1px solid var(--ao-glass-border);
+    box-shadow: var(--ao-shadow-md);
+}
+
+// Marks a value the platform generated rather than the user typing it.
+.ao-ai-mark {
+    background: var(--ao-gradient-ai);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+// ── Entrance animations ─────────────────────────────────────────────────────
+// Staggering is done with an inline --ao-stagger-index on each child so a list
+// of any length can cascade without generating N nth-child rules.
+@keyframes ao-rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes ao-fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ao-shimmer {
+    from {
+        background-position: -180% 0;
+    }
+
+    to {
+        background-position: 180% 0;
+    }
+}
+
+@keyframes ao-pulse-ring {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--aos-brand-600) 40%, transparent);
+    }
+
+    70% {
+        box-shadow: 0 0 0 10px color-mix(in srgb, var(--aos-brand-600) 0%, transparent);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--aos-brand-600) 0%, transparent);
+    }
+}
+
+.ao-rise-in {
+    animation: ao-rise-in var(--ao-dur-slow) var(--ao-ease-out) both;
+    animation-delay: calc(var(--ao-stagger-index, 0) * 45ms);
+}
+
+.ao-fade-in {
+    animation: ao-fade-in var(--ao-dur-base) var(--ao-ease-out) both;
+}
+
+// Loading placeholder that keeps layout stable instead of collapsing to a spinner.
+// Kept gentle: a faint tint of the text colour, a wide soft highlight and a
+// slow sweep, so a loading page reads as calm rather than flickering.
+.ao-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--ao-skeleton-base) 0%,
+        var(--ao-skeleton-highlight) 50%,
+        var(--ao-skeleton-base) 100%
+    );
+    background-size: 300% 100%;
+    animation: ao-shimmer var(--ao-skeleton-duration) ease-in-out infinite;
+    border-radius: var(--ao-radius-xs);
+}
+
+// Honour the OS setting. Without this the staggered lists are a liability for
+// vestibular disorders, and it is a WCAG 2.3.3 obligation, not a nicety.
+@media (prefers-reduced-motion: reduce) {
+    .ao-rise-in,
+    .ao-fade-in,
+    .ao-skeleton {
+        animation: none;
+    }
+
+    .ao-surface--interactive:hover {
+        transform: none;
+    }
+}
+
+// Registered so the pill's ring can spin and its glow can ease (ai-thinking-orb-clone's @property rules).
+@property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --au-k { syntax: '<number>'; inherits: true; initial-value: 0.5; }
+@property --ring-k { syntax: '<number>'; inherits: true; initial-value: 0.45; }
+@property --glow-k { syntax: '<number>'; inherits: true; initial-value: 0.18; }

@@ -1,0 +1,48 @@
+// Text for screen readers only, on a control whose meaning is carried by an icon.
+.sr-only {
+  border: 0;
+  clip: rect(0, 0, 0, 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ao-border-strong) transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+}
+
+// Complete the height chain so layouts can size against the viewport
+// and keep scrolling inside designated areas instead of the page body.
+app-root {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+// Global thin scrollbar for consistency across every scroll container.
+// Colour comes from the --ao-border-strong token.
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--ao-border-strong);
+  border-radius: var(--ao-radius-xs);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}

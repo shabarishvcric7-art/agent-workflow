@@ -1,0 +1,18 @@
+// Full screen, so nothing is clicked twice while a request runs; the card centred on it.
+.loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ao-z-toast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loader {
+  display: flex;
+  padding: var(--ao-space-4);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-lg);
+  background: var(--ao-bg-raised);
+  box-shadow: var(--ao-shadow-md);
+}

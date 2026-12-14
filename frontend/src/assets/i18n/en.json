@@ -1,0 +1,101 @@
+{
+  "AGENT_OS": {
+    "AGENTS": {
+      "THINKING": {
+        "TITLE": "Thinking",
+        "HIDE": "Hide",
+        "SHOW": "Show",
+        "PLAN": "Plan",
+        "TOOLS": "Tools",
+        "AGENTS": "Agents",
+        "LANE_WORKING": "Working",
+        "LANE_DONE": "Done"
+      }
+    },
+    "HEADER": {
+      "TITLE": "Agent OS",
+      "LOGO_ALT": "Agent OS",
+      "USER_MENU": "Account menu",
+      "SWITCH_TO_DARK": "Switch to dark mode",
+      "SWITCH_TO_LIGHT": "Switch to light mode",
+      "MENU": {
+        "SIGNOUT": "Sign Out",
+        "BACK_TO_PLATFORM": "Back to AgentOS"
+      }
+    },
+    "LOADER": {
+      "LABEL": "Loading"
+    },
+    "TOAST": {
+      "DISMISS": "Dismiss notification"
+    },
+    "SSO_LOGIN": {
+      "HEADLINE": {
+        "LINE_ONE": "Welcome to Agent OS"
+      },
+      "SUBTITLE": "Build agents and agentic applications that work with your organisation's data and tools.",
+      "BUTTONS": {
+        "SSO_LOGIN": "SSO Login",
+        "SIGN_IN": "Sign In",
+        "REDIRECTING": "Redirecting…",
+        "AUTHENTICATING": "Authenticating…"
+      },
+      "FOOTER_COPY": "Copyright © 2026 Rockwell Automation Inc. All rights reserved.",
+      "ERRORS": {
+        "SSO_LOGIN_FAILED": "Could not start single sign-on. Please try again.",
+        "AUTH_FAILED": "Sign-in failed. Please try again.",
+        "TOKEN_NOT_RECEIVED": "<PLACEHOLDER>"
+      },
+      "EYEBROW": "Enterprise agent platform",
+      "PANEL": {
+        "TITLE": "Welcome back",
+        "SUBTITLE": "Sign in with your Microsoft work account.",
+        "NOTE": "Need access? Contact your workspace administrator — roles decide what each account may open."
+      },
+      "DIVIDER": "or use a local account",
+      "FIELDS": {
+        "USERNAME": "Username",
+        "PASSWORD": "<PLACEHOLDER>",
+        "USERNAME_PLACEHOLDER": "Enter username",
+        "PASSWORD_PLACEHOLDER": "<PLACEHOLDER>",
+        "USERNAME_REQUIRED": "Username is required.",
+        "PASSWORD_REQUIRED": "<PLACEHOLDER>",
+        "SHOW_PASSWORD": "<PLACEHOLDER>",
+        "HIDE_PASSWORD": "<PLACEHOLDER>",
+        "CAPS_LOCK": "Caps Lock is on"
+      }
+    },
+    "EMPTY_STATE": {
+      "NOT_FOUND": {
+        "TITLE": "Page not found",
+        "MESSAGE": "The page you are looking for doesn't exist or an unknown error might have occurred.",
+        "GO_BACK": "Go Back"
+      },
+      "UNAUTHORIZED": {
+        "TITLE": "You are not authorized to view this page",
+        "MESSAGE": "You might not have permission to view this page using the credentials you were supplied. Contact the administrator to request the necessary permissions."
+      },
+      "INITIALIZING": {
+        "TITLE": "Project is initializing",
+        "MESSAGE": "Please wait while your project is being prepared."
+      }
+    },
+    "DIAGRAM": {
+      "DIAGRAM_ZOOM": "Diagram zoom",
+      "FIT": "Fit to view",
+      "ZOOM_IN": "Zoom in",
+      "ZOOM_OUT": "Zoom out"
+    }
+  },
+  "COMMON_VIEWS": {
+    "DATA_TABLE": {
+      "EDIT": "Edit",
+      "DELETE": "Delete"
+    }
+  },
+  "RA_UI_COMMON_VIEWS": {
+    "DATA_TABLE": {
+      "ADD_NEW": "Add New"
+    }
+  }
+}

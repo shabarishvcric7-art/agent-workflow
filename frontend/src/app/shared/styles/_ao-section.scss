@@ -1,0 +1,139 @@
+// Section surfaces and type for screens without a mockup of their own (the MCP
+// builder, the MCP review page, …). Each part borrows the closest prototype element:
+//   panel    -> .app-card (border, radius, shadow)
+//   title    -> .section-heading h2
+//   hint     -> .hint
+//   notice   -> the status tints the dialogs use (.review-box family)
+//   label    -> .filter-group legend
+
+@mixin view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-4);
+  max-width: 100%;
+}
+
+@mixin panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ao-space-3);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ao-space-4);
+  border: var(--ao-border-width) solid var(--ao-border-default);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-bg-surface);
+  box-shadow: var(--ao-card-shadow);
+}
+
+@mixin title {
+  margin: 0;
+  color: var(--ao-section-title-fg);
+  font-size: var(--ao-fs-140);
+  font-weight: var(--ao-fw-680);
+  letter-spacing: var(--ao-ls-title);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin subtitle {
+  margin: 0;
+  color: var(--ao-filter-group-title-fg);
+  font-size: var(--ao-fs-120);
+  font-weight: var(--ao-fw-700);
+  line-height: var(--ao-lh-140);
+}
+
+// The intro line under a view's header.
+@mixin lede {
+  margin: 0;
+  color: var(--ao-text-muted);
+  font-size: var(--ao-fs-120);
+  line-height: var(--ao-lh-150);
+}
+
+@mixin hint {
+  margin: 0;
+  color: var(--ao-text-hint);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin label {
+  color: var(--ao-filter-group-title-fg);
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-650);
+  line-height: var(--ao-lh-140);
+}
+
+@mixin notice($tone: info) {
+  margin: 0;
+  padding: var(--ao-space-2) var(--ao-space-3);
+  border: var(--ao-border-width) solid var(--ao-status-#{$tone}-border);
+  border-radius: var(--ao-radius-md);
+  background: var(--ao-status-#{$tone}-bg);
+  color: var(--ao-status-#{$tone}-fg);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-150);
+  overflow-wrap: anywhere;
+}
+
+// Captured output and implementation notes: a quiet code well.
+@mixin well {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--ao-space-2) var(--ao-space-3);
+  overflow-x: auto;
+  border-radius: var(--ao-radius-sm);
+  background: var(--ao-drawer-note-bg);
+  color: var(--ao-drawer-note-fg);
+  font-size: var(--ao-fs-110);
+  line-height: var(--ao-lh-150);
+  white-space: pre-wrap;
+}
+
+@mixin link {
+  color: var(--ao-text-link);
+  font-weight: var(--ao-fw-600);
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--ao-radius-xs);
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+// A control that reads as inline text (disclosure toggles).
+@mixin text-button {
+  align-self: flex-start;
+  min-height: var(--ao-hit-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ao-text-link);
+  font: inherit;
+  font-size: var(--ao-fs-110);
+  font-weight: var(--ao-fw-600);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--ao-radius-xs);
+    box-shadow: var(--ao-focus-ring);
+  }
+}
+
+@mixin center-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ao-space-6) 0;
+}

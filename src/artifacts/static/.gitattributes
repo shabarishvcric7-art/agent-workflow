@@ -1,0 +1,3 @@
+# Served byte-for-byte (the bridge is normative, the vendored builds are
+# hash-pinned in test/test_html_artifacts.py): never rewrite line endings.
+* -text
