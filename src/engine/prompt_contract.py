@@ -135,18 +135,38 @@ def compose_system_prompt(
     protocol_v2: bool = False,
     planning: bool = True,
     parallel_tools: bool = False,
+    approval_line: bool = True,
+    protocol_v3: bool = False,
 ) -> str:
     """Assemble the final system message in contract order (see module doc).
 
     The keyword defaults reproduce the v1.2 message byte for byte.
     ``protocol_v2`` selects core protocol v2 and its shorter reminder;
     ``planning`` and ``parallel_tools`` go to ``core_protocol`` (agents only:
-    the orchestrator variant has no planning section).
+    the orchestrator variant has no planning section). ``approval_line=False``
+    drops v2's approval line (C-35(a), ITMLEDSI-9261). ``protocol_v3``
+    selects core protocol v3 (C-30) and the shorter reminder; it takes
+    precedence over ``protocol_v2`` and ``parallel_tools`` (v3 is parallel).
     """
-    if orchestrator:
-        protocol = orchestrator_protocol(v2=True) if protocol_v2 else orchestrator_protocol()
+    if protocol_v3:
+        protocol = (
+            orchestrator_protocol(v3=True, approval_line=approval_line)
+            if orchestrator
+            else core_protocol(v3=True, planning=planning, approval_line=approval_line)
+        )
+    elif orchestrator:
+        protocol = (
+            orchestrator_protocol(v2=True, approval_line=approval_line)
+            if protocol_v2
+            else orchestrator_protocol()
+        )
     elif protocol_v2 or not planning or parallel_tools:
-        protocol = core_protocol(v2=protocol_v2, planning=planning, parallel_tools=parallel_tools)
+        protocol = core_protocol(
+            v2=protocol_v2,
+            planning=planning,
+            parallel_tools=parallel_tools,
+            approval_line=approval_line,
+        )
     else:
         protocol = core_protocol()
     parts: List[str] = [protocol]
@@ -158,8 +178,31 @@ def compose_system_prompt(
     for addendum in addenda or ():
         if addendum and addendum.strip():
             parts.append(addendum.strip())
-    parts.append(GUARDRAIL_REMINDER_V2 if protocol_v2 else GUARDRAIL_REMINDER)
+    parts.append(GUARDRAIL_REMINDER_V2 if protocol_v2 or protocol_v3 else GUARDRAIL_REMINDER)
     return "\n\n".join(parts)
+
+
+def move_objective_last(prompt: str, objective: str) -> str:
+    """``prompt`` with its SYSTEM OBJECTIVE section moved to the very end
+    (C-32, ITMLEDSI-9261: the builder's objective is the last thing read;
+    everything ahead of it, the closing reminder included, is platform text).
+
+    The section is ``OBJECTIVE_HEADER + objective.strip()`` as composed. If it
+    is not found exactly once as a whole section, ``prompt`` comes back
+    unchanged; so does a prompt that already ends with it.
+    """
+    body = (objective or "").strip()
+    if not prompt or not body:
+        return prompt
+    section = OBJECTIVE_HEADER + body
+    if prompt.count(section) != 1 or prompt.endswith(section):
+        return prompt
+    at = prompt.index(section)
+    end = at + len(section)
+    if prompt[end : end + 2] != "\n\n" or (at and prompt[at - 2 : at] != "\n\n"):
+        return prompt
+    rest = (prompt[: max(at - 2, 0)] + prompt[end:]).strip("\n")
+    return f"{rest}\n\n{section}" if rest else section
 
 
 def fence_untrusted(items: Iterable[Tuple[str, str]]) -> str:

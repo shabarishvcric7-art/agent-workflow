@@ -28,7 +28,7 @@ import math
 import os
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -48,6 +48,9 @@ ALWAYS_INCLUDE = frozenset(
         "write_todos",
         "read_tool_output",
         "load_skill",
+        "load_task",  # C-159
+        "delegate_to_helper",  # C-20
+        "run_tasks",  # C-161
         "query_knowledge_graph",
         "get_graph_entities",
         "list_knowledge_graphs",
@@ -179,6 +182,223 @@ def _tool_name(tool: Any) -> str | None:
     return getattr(tool, "name", None)
 
 
+# --------------------------------------------------------------------------
+# C-22 (harness flag frozen_tool_set): one tool set per turn, in name order
+# --------------------------------------------------------------------------
+
+#: Harness flag (src/engine/harness_flags.py), ITMLEDSI-9261 C-22.
+FROZEN_FLAG = "frozen_tool_set"
+#: additional_kwargs key on the result that answered a left-out tool's first
+#: call of the turn with its description (the tool did not run).
+DESCRIBED_KEY = "aos_tool_described"
+
+
+def called_names(messages: Sequence[Any]) -> set[str]:
+    """Names of the tools the AI messages among ``messages`` called."""
+    names: set[str] = set()
+    for message in messages or []:
+        for call in getattr(message, "tool_calls", None) or []:
+            name = call.get("name") if isinstance(call, dict) else None
+            if name:
+                names.add(name)
+    return names
+
+
+def before_turn(messages: Sequence[Any]) -> list:
+    """The messages before the current turn's question (all of them when no
+    question is found, which keeps today's set)."""
+    from src.engine.context_guard import turn_start
+
+    messages = list(messages or [])
+    index = turn_start(messages)
+    return messages if index is None else messages[:index]
+
+
+def _this_turn(messages: Sequence[Any]) -> list:
+    from src.engine.context_guard import turn_start
+
+    messages = list(messages or [])
+    index = turn_start(messages)
+    return [] if index is None else messages[index:]
+
+
+def _state_messages(state: Any) -> list:
+    if isinstance(state, dict):
+        return list(state.get("messages") or [])
+    return list(getattr(state, "messages", None) or [])
+
+
+def described_this_turn(messages: Sequence[Any], name: str) -> bool:
+    """Whether a result of this turn already gave ``name``'s description."""
+    for message in _this_turn(messages):
+        kwargs = getattr(message, "additional_kwargs", None) or {}
+        if kwargs.get(DESCRIBED_KEY) == name:
+            return True
+    return False
+
+
+#: The most a description result carries: it is answered outside the tool
+#: output clamp (the describe step is outermost), so it is capped here.
+DESCRIPTION_MAX_CHARS = 8_000
+DESCRIPTION_CUT_MARK = (
+    "\n\n[Cut: the description and argument schema are longer than "
+    f"{DESCRIPTION_MAX_CHARS:,} characters; the rest is not shown.]"
+)
+
+
+def _without(parameters: Any, hidden: frozenset[str]) -> Any:
+    """``parameters`` (a JSON schema, or a plain ``tool.args`` mapping)
+    without the ``hidden`` params."""
+    if not hidden or not isinstance(parameters, dict):
+        return parameters
+    if isinstance(parameters.get("properties"), dict):
+        reduced = dict(parameters)
+        reduced["properties"] = {
+            k: v for k, v in parameters["properties"].items() if k not in hidden
+        }
+        if isinstance(parameters.get("required"), list):
+            reduced["required"] = [r for r in parameters["required"] if r not in hidden]
+        return reduced
+    return {k: v for k, v in parameters.items() if k not in hidden}
+
+
+def tool_description_text(tool: Any, name: str, hidden: Iterable[str] = ()) -> str:
+    """What a left-out tool's first call gets back: its description and its
+    argument schema, as the model would have been offered them (``hidden``:
+    params the model is never shown, left out), at most
+    :data:`DESCRIPTION_MAX_CHARS`."""
+    import json
+
+    hidden = frozenset(hidden or ())
+    description = str(getattr(tool, "description", "") or "")
+    parameters: Any = None
+    try:
+        from langchain_core.utils.function_calling import convert_to_openai_tool
+
+        function = convert_to_openai_tool(tool).get("function") or {}
+        description = str(function.get("description") or description)
+        parameters = function.get("parameters")
+    except Exception:  # noqa: BLE001 - the plain args are enough
+        parameters = getattr(tool, "args", None)
+    parameters = _without(parameters, hidden)
+    try:
+        schema = json.dumps(parameters, ensure_ascii=False, sort_keys=True, default=str)
+    except Exception:  # noqa: BLE001
+        schema = str(parameters)
+    text = (
+        f"Not run: {name} was not among the tools shown in this turn. Its "
+        "description and argument schema follow; a call with matching "
+        "arguments runs it.\n\n"
+        f"Description: {description}\n\n"
+        f"Arguments (JSON schema): {schema}"
+    )
+    if len(text) > DESCRIPTION_MAX_CHARS:
+        text = text[: DESCRIPTION_MAX_CHARS - len(DESCRIPTION_CUT_MARK)] + DESCRIPTION_CUT_MARK
+    return text
+
+
+class HiddenToolCallMiddleware(AgentMiddleware):
+    """C-22: the first call this turn to a tool the turn left out is answered
+    with that tool's description instead of running it, so the model can
+    call it correctly without the tools array changing mid-turn. The next
+    call runs it. Outermost, so no other layer (approval, guardian, the
+    repeat guards) sees the call that does not run. Any fault: the call goes
+    through, as without the flag.
+
+    ``source`` is the agent's retrieval middleware: anything with
+    ``hidden_now(messages, state) -> set[str]``.
+
+    ``hidden_params``: ``tool -> params the model is never shown``, left
+    out of the description. The standalone template passes the injector's
+    (its registered tools stay whole; ``HideInjectedParamsMiddleware`` hides
+    them per model call); the platform's tools are already stripped. If it
+    raises, the call runs rather than describe those params.
+
+    ``approvals``: a tool call of this agent can pause for a person's
+    approval (``AgentBuilder._approval_route_on``). The approval pause sits
+    in ``after_model``, before the tool node and so before this layer: a
+    described call would be one the person approved that never ran, and the
+    model's retry would pause again. So every call goes through, as without
+    the flag; the tools offered per call stay frozen. The template has no
+    approval pause (its guardian is built with ``hil_enabled=False``).
+    """
+
+    def __init__(
+        self,
+        source: Any,
+        *,
+        hidden_params: Callable[[Any], Iterable[str]] | None = None,
+        approvals: bool = False,
+    ) -> None:
+        super().__init__()
+        self._source = source
+        self._hidden_params = hidden_params
+        self._approvals = bool(approvals)
+
+    def _described(self, request):
+        if self._approvals:
+            return None
+        try:
+            call = getattr(request, "tool_call", None) or {}
+            name = call.get("name") if isinstance(call, dict) else None
+            tool = getattr(request, "tool", None)
+            if not name or tool is None:
+                return None
+            state = getattr(request, "state", None)
+            messages = _state_messages(state)
+            if name not in self._source.hidden_now(messages, state):
+                return None
+            if described_this_turn(messages, name):
+                return None
+            from langchain_core.messages import ToolMessage
+
+            hidden = self._hidden_params(tool) if self._hidden_params is not None else ()
+            logger.info("[TOKEN_OPT] frozen tool set: %s described, not run", name)
+            return ToolMessage(
+                tool_description_text(tool, name, hidden),
+                tool_call_id=call.get("id") or "",
+                name=name,
+                status="error",
+                additional_kwargs={DESCRIBED_KEY: name},
+            )
+        except Exception as exc:  # noqa: BLE001 - the call runs, as today
+            logger.warning(
+                "[TOKEN_OPT] frozen tool set: describe step failed (%s)", type(exc).__name__
+            )
+            return None
+
+    def wrap_tool_call(self, request, handler):
+        return self._described(request) or handler(request)
+
+    async def awrap_tool_call(self, request, handler):
+        described = self._described(request)
+        if described is not None:
+            return described
+        return await handler(request)
+
+
+class SortedToolsMiddleware(AgentMiddleware):
+    """C-22: every model call is offered its tools in name order, so the
+    tools block of the request is the same on every call of a turn and
+    across turns. Innermost of the layers that shape the tools."""
+
+    def _sorted(self, request):
+        tools = list(getattr(request, "tools", None) or [])
+        try:
+            ordered = sorted(tools, key=lambda t: str(_tool_name(t) or ""))
+        except Exception:  # noqa: BLE001 - the order as it was
+            return request
+        if all(a is b for a, b in zip(ordered, tools)):
+            return request
+        return request.override(tools=ordered)
+
+    def wrap_model_call(self, request, handler):
+        return handler(self._sorted(request))
+
+    async def awrap_model_call(self, request, handler):
+        return await handler(self._sorted(request))
+
+
 #: state_trimmer.STORED_QUERY_KEY: the user's own words, parked on the turn
 #: message whose content also carries the agents block and the URL rules.
 _STORED_QUERY_KEY = "aos_stored_query"
@@ -210,6 +430,12 @@ class ToolRetrievalMiddleware(AgentMiddleware):
     tool the app adds itself (the reader, skills, artifacts, memory, the
     knowledge-graph tools, write_todos) is always offered. Any fault offers
     the request unchanged.
+
+    ``frozen`` (harness flag ``frozen_tool_set``, C-22, as on the platform):
+    the set is decided by what stood before the question and does not change
+    within the turn, except that a loaded task's tools join (C-160). A
+    left-out tool called this turn is answered once with its description
+    (:class:`HiddenToolCallMiddleware`) and runs on the next call.
     """
 
     def __init__(
@@ -219,8 +445,13 @@ class ToolRetrievalMiddleware(AgentMiddleware):
         candidates: Iterable[str],
         always_include: Iterable[str] = (),
         top_k: int = DEFAULT_TOP_K,
+        also_allowed: Callable[[Sequence[Any]], set[str]] | None = None,
+        frozen: bool = False,
     ) -> None:
         super().__init__()
+        # C-160: the tools of the tasks loaded this turn (agent_tasks).
+        self._also_allowed = also_allowed
+        self._frozen = bool(frozen)  # C-22
         self._candidates = set(candidates)
         self._tools = [t for t in tools if _tool_name(t) in self._candidates]
         self._always = set(always_include)
@@ -248,13 +479,17 @@ class ToolRetrievalMiddleware(AgentMiddleware):
         return selected
 
     def _allowed(self, messages: Sequence[Any]) -> set[str]:
+        messages = list(messages or [])
         allowed = set(self._selected(messages))
-        for message in messages or []:
-            for call in getattr(message, "tool_calls", None) or []:
-                name = call.get("name") if isinstance(call, dict) else None
-                if name:
-                    allowed.add(name)
+        if self._also_allowed is not None:
+            allowed |= set(self._also_allowed(messages))
+        # C-22: only what stood before this question decides the set.
+        allowed |= called_names(before_turn(messages) if self._frozen else messages)
         return allowed
+
+    def hidden_now(self, messages: Sequence[Any], state: Any = None) -> set[str]:
+        """The candidates a model call is not offered with these messages."""
+        return self._candidates - self._allowed(messages)
 
     def _narrowed(self, request):
         allowed = self._allowed(getattr(request, "messages", None))

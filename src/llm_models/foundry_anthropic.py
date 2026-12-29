@@ -480,9 +480,51 @@ def to_anthropic_messages(
         elif isinstance(msg, AIMessage):
             _append_turn(turns, "assistant", _assistant_blocks(msg))
         else:
-            _append_turn(turns, "user", _user_blocks(msg.content))
+            _append_turn(turns, "user", _anchored_user_blocks(msg))
 
     return "\n\n".join(system_parts), turns
+
+
+#: additional_kwargs key on a user message (C-136, ITMLEDSI-9263, harness flag
+#: handoff_cache_anchor): the message text starts with these fixed words. They
+#: are sent as a block of their own, so a cache breakpoint can sit after them
+#: and the prefix ahead of the varying text (tools, system turn, platform
+#: context) is written to the cache where the next call can read it. The words
+#: the model reads are the same; only the block boundary is new.
+CACHE_ANCHOR_KEY = "aos_cache_anchor"
+# Private mark on that block; _build_anthropic_payload always takes it off.
+_ANCHOR_BLOCK_KEY = "_aos_cache_anchor"
+
+
+def _anchored_user_blocks(msg: BaseMessage) -> list[dict[str, Any]]:
+    """``_user_blocks``, with the fixed words of a marked message split off."""
+    blocks = _user_blocks(msg.content)
+    anchor = (msg.additional_kwargs or {}).get(CACHE_ANCHOR_KEY)
+    if not isinstance(anchor, str) or not anchor.strip() or not blocks:
+        return blocks
+    first = blocks[0]
+    text = first.get("text") if first.get("type") == "text" else None
+    if not isinstance(text, str) or not text.startswith(anchor):
+        return blocks
+    rest = text[len(anchor) :]
+    if not rest.strip():
+        return blocks
+    return [
+        {"type": "text", "text": anchor, _ANCHOR_BLOCK_KEY: True},
+        {"type": "text", "text": rest},
+        *blocks[1:],
+    ]
+
+
+def _take_cache_anchors(payload: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """Take the private anchor marks off the payload's blocks: the (turn
+    index, block) of each, in order."""
+    anchors: list[tuple[int, dict[str, Any]]] = []
+    for index, turn in enumerate(payload.get("messages") or []):
+        for block in turn.get("content") or []:
+            if isinstance(block, dict) and block.pop(_ANCHOR_BLOCK_KEY, None):
+                anchors.append((index, block))
+    return anchors
 
 
 def _assistant_blocks(msg: AIMessage) -> list[dict[str, Any]]:
@@ -584,7 +626,9 @@ def _prefix_size(payload: dict[str, Any], upto: int) -> int:
     return size
 
 
-def apply_cache_control(payload: dict[str, Any]) -> dict[str, Any]:
+def apply_cache_control(
+    payload: dict[str, Any], anchors: list[tuple[int, dict[str, Any]]] = ()
+) -> dict[str, Any]:
     """Mark prompt-cache breakpoints on the payload's user turns, in place.
 
     Two breakpoints, which is what Anthropic recommends and well inside the
@@ -602,6 +646,9 @@ def apply_cache_control(payload: dict[str, Any]) -> dict[str, Any]:
     The marks go on user turns only. Assistant turns are replayed verbatim to
     preserve signed ``thinking`` blocks (see ``ANTHROPIC_BLOCKS_KEY``), and
     adding a key to one of those would invalidate the signature.
+
+    ``anchors``: blocks that end a fixed prefix inside a turn (C-136, see
+    ``CACHE_ANCHOR_KEY``); each gets one more breakpoint, still at most four.
     """
     messages = payload.get("messages") or []
     user_turns = [
@@ -625,7 +672,45 @@ def apply_cache_control(payload: dict[str, Any]) -> dict[str, Any]:
             continue
         block["cache_control"] = {"type": "ephemeral"}
         marked += 1
+    _mark_anchors(payload, anchors)
     return payload
+
+
+def _mark_anchors(
+    payload: dict[str, Any], anchors: list[tuple[int, dict[str, Any]]]
+) -> None:
+    """C-136: one more breakpoint on each anchor block (earliest first), within
+    the limit of four counted over the whole payload. Anthropic bills a token
+    written to the cache once, so a breakpoint inside a prefix that is written
+    anyway costs nothing when no later call reads it."""
+    if not anchors:
+        return
+    messages = payload.get("messages") or []
+    marked = sum(
+        1
+        for turn in messages
+        for block in turn.get("content") or []
+        if isinstance(block, dict) and "cache_control" in block
+    )
+    for index, block in anchors:
+        if marked >= _MAX_CACHE_BREAKPOINTS:
+            return
+        if "cache_control" in block:
+            continue
+        if _anchor_prefix_size(payload, index, block) < _MIN_CACHEABLE_PREFIX_CHARS:
+            continue
+        block["cache_control"] = {"type": "ephemeral"}
+        marked += 1
+
+
+def _anchor_prefix_size(payload: dict[str, Any], index: int, anchor: dict[str, Any]) -> int:
+    """Rough character size of the prefix a breakpoint on ``anchor`` caches."""
+    size = _prefix_size(payload, index - 1)  # tools and the turns before it
+    for block in (payload.get("messages") or [])[index].get("content") or []:
+        size += len(json.dumps(block))
+        if block is anchor:
+            break
+    return size
 
 
 def build_usage_metadata(usage: Any) -> dict[str, Any] | None:
@@ -1042,9 +1127,11 @@ class FoundryAnthropicChatLLM(MsalChatLLM):
                 tool_choice = {"type": "auto"}
             if tool_choice:
                 payload["tool_choice"] = tool_choice
+        # Always, so the private mark never reaches the API.
+        anchors = _take_cache_anchors(payload)
         # Last, so the breakpoints see the tools they will be caching.
         if self._use_prompt_cache():
-            apply_cache_control(payload)
+            apply_cache_control(payload, anchors=anchors)
         return payload
 
     def _use_wire_stream(self) -> bool:

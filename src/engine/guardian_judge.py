@@ -173,6 +173,23 @@ def build_judge_messages(
     return [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}]
 
 
+#: Tag on every judge model call. Chat relays never stream its text: the
+#: judge answers the guardrail, not the user.
+JUDGE_TAG = "aos_guardrail_judge"
+
+
+def is_judge_event(event: Any) -> bool:
+    """Whether a streamed event is a guardrail judge's model call."""
+    tags = event.get("tags") if isinstance(event, dict) else None
+    return isinstance(tags, (list, tuple)) and JUDGE_TAG in tags
+
+
+def _tagged(model: Any) -> Any:
+    """``model`` with the judge tag on its run (a plain stub has no config)."""
+    with_config = getattr(model, "with_config", None)
+    return with_config(tags=[JUDGE_TAG]) if with_config else model
+
+
 def parse_judge_output(content: Any) -> tuple[str, str]:
     """Strict JSON parse; anything unexpected is ``confirm``."""
     if isinstance(content, list):
@@ -248,7 +265,7 @@ async def judge_tool_call(
         if model is None:
             model = _llm_for((os.getenv("GUARDIAN_JUDGE_MODEL") or "").strip())
         async with _get_semaphore():
-            reply = await asyncio.wait_for(model.ainvoke(messages), _timeout_s())
+            reply = await asyncio.wait_for(_tagged(model).ainvoke(messages), _timeout_s())
         decision, reason = parse_judge_output(getattr(reply, "content", reply))
         cacheable = True
     except asyncio.TimeoutError:
@@ -433,7 +450,7 @@ async def judge_destructive_call(
         if model is None:
             model = _llm_for((os.getenv("GUARDIAN_JUDGE_MODEL") or "").strip())
         async with _get_semaphore():
-            reply = await asyncio.wait_for(model.ainvoke(messages), destructive_timeout_s())
+            reply = await asyncio.wait_for(_tagged(model).ainvoke(messages), destructive_timeout_s())
         decision, reason, failed = parse_destructive_output(getattr(reply, "content", reply))
     except asyncio.TimeoutError:
         decision, reason, failed = "block", "The safety check timed out.", True
@@ -502,7 +519,7 @@ def judge_destructive_call_sync(
         remaining = max(0.05, timeout - (time.perf_counter() - started))
         # copy_context: the gateway attribution (x-rok-*) of the agent run.
         reply = executor.submit(
-            contextvars.copy_context().run, model.invoke, messages
+            contextvars.copy_context().run, _tagged(model).invoke, messages
         ).result(timeout=remaining)
         decision, reason, failed = parse_destructive_output(getattr(reply, "content", reply))
     except (concurrent.futures.TimeoutError, TimeoutError):
@@ -630,7 +647,7 @@ def _invoke_sync(model: Any, messages: list, timeout: float):
         remaining = max(0.05, timeout - (time.perf_counter() - started))
         # copy_context: the gateway attribution (x-rok-*) of the agent run.
         return executor.submit(
-            contextvars.copy_context().run, model.invoke, messages
+            contextvars.copy_context().run, _tagged(model).invoke, messages
         ).result(timeout=remaining)
     except concurrent.futures.TimeoutError as exc:
         raise TimeoutError("guardrail judge timed out") from exc
@@ -669,7 +686,7 @@ async def judge_uncertain_call(
         )
         model = _judge_model(llm)
         async with _get_semaphore():
-            reply = await asyncio.wait_for(model.ainvoke(messages), destructive_timeout_s())
+            reply = await asyncio.wait_for(_tagged(model).ainvoke(messages), destructive_timeout_s())
         decision, reason, failed = parse_destructive_output(getattr(reply, "content", reply))
     except asyncio.TimeoutError:
         decision, reason, failed = "block", "The safety check timed out.", True
@@ -835,7 +852,7 @@ async def profile_tool(
         messages = build_profile_messages(tool_name=tool_name, tool_description=tool_description)
         async with _get_semaphore():
             reply = await asyncio.wait_for(
-                _judge_model(llm).ainvoke(messages), destructive_timeout_s()
+                _tagged(_judge_model(llm)).ainvoke(messages), destructive_timeout_s()
             )
         effect = parse_profile_output(getattr(reply, "content", reply))
     except Exception:

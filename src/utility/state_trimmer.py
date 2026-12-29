@@ -3,6 +3,7 @@
 # strip_composed_context (the stored turn keeps only the user's query) and
 # turn_count.
 import json
+import logging
 import re
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
@@ -27,6 +28,20 @@ STORED_QUERY_KEY = "aos_stored_query"
 # answer (src/artifacts/tools.py). Literal for the same reason.
 _ARTIFACT_WRITE_TOOLS = ("create_artifact", "update_artifact")
 _ARTIFACT_REFS_KEY = "artifact_response"
+
+# Tool names a turn called, on its stored answer (additional_kwargs; never
+# sent to the model). Same key as the platform's trimmer.
+TOOLS_USED_KEY = "aos_tools_used"
+_MAX_TOOLS_USED = 20
+# The tools whose result was evidence (done_checks.is_evidence; a helper
+# call's: the data tools its helper ran), on the same answer: what a later
+# turn's grounding check reads (done_checks.TOOLS_READ_KEY). Without these
+# two keys a trimmed thread (APP_THREAD_TRIM) keeps no record that an earlier
+# turn read data, and every follow-up answered from it is flagged as not
+# grounded (architect review F2).
+TOOLS_READ_KEY = "aos_tools_read"
+
+logger = logging.getLogger(__name__)
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```\s*$", re.DOTALL)
 
@@ -331,6 +346,117 @@ def turn_count(messages: list[BaseMessage]) -> int:
     return sum(1 for message in messages or [] if _is_turn_start(message))
 
 
+# The call platform_notes adds to a reply to carry a note (C-17): never run,
+# never a tool the turn used. Literal here, like the other keys above.
+_NOTE_TOOL_NAME = "aos_platform_check"
+_NOTE_ID_PREFIX = "aos_note_"
+
+
+def _is_note_call(call: object) -> bool:
+    return (
+        isinstance(call, dict)
+        and call.get("name") == _NOTE_TOOL_NAME
+        and str(call.get("id") or "").startswith(_NOTE_ID_PREFIX)
+    )
+
+
+def _model_calls(msg: BaseMessage) -> list:
+    return [c for c in getattr(msg, "tool_calls", None) or [] if not _is_note_call(c)]
+
+
+def _without_note_calls(msg: AIMessage) -> AIMessage:
+    calls = getattr(msg, "tool_calls", None) or []
+    if not any(_is_note_call(c) for c in calls):
+        return msg
+    update: dict = {"tool_calls": _model_calls(msg)}
+    # The Claude client replays its stashed blocks instead of tool_calls.
+    stashed = (msg.additional_kwargs or {}).get("anthropic_content_blocks")
+    if isinstance(stashed, list):
+        update["additional_kwargs"] = {
+            **msg.additional_kwargs,
+            "anthropic_content_blocks": [
+                b for b in stashed
+                if not (isinstance(b, dict) and b.get("type") == "tool_use" and _is_note_call(
+                    {"name": b.get("name"), "id": b.get("id")}
+                ))
+            ],
+        }
+    return msg.model_copy(update=update)
+
+
+def _tools_called(messages: list[BaseMessage]) -> list[str]:
+    names: list[str] = []
+    for msg in messages:
+        for call in _model_calls(msg):
+            name = call.get("name") if isinstance(call, dict) else None
+            if isinstance(name, str) and name and name not in names:
+                names.append(name)
+    return names[-_MAX_TOOLS_USED:]
+
+
+#: The app's done_checks module, handed in by app.py (:func:`use_done_checks`):
+#: this copy imports nothing from ``src``. Until then no read list is written
+#: and a stored answer keeps only TOOLS_USED_KEY, read as before.
+_done_checks = None
+_unwired_logged = False
+
+
+def use_done_checks(module) -> None:
+    """Where :func:`_tools_read` finds ``is_evidence`` and the helper-result
+    tests (app.py passes its ``src.engine.done_checks``)."""
+    global _done_checks
+    _done_checks = module
+
+
+def _tools_read(messages: list[BaseMessage]) -> list[str] | None:
+    """The tools of one turn whose result was evidence (a failed or
+    error-text result is not; a helper call counts the data tools its helper
+    ran). None when the test cannot run: the answer then keeps only
+    TOOLS_USED_KEY, read as before."""
+    global _unwired_logged
+    done_checks = _done_checks
+    if done_checks is None:
+        # Said once: without it a stored thread's follow-ups are graded on
+        # the called list only (architect review P2).
+        if not _unwired_logged:
+            _unwired_logged = True
+            logger.warning(
+                "state_trimmer: use_done_checks was never called; stored answers "
+                "carry no %s, only %s", TOOLS_READ_KEY, TOOLS_USED_KEY,
+            )
+        return None
+    try:
+        names: list[str] = []
+        for msg in messages:
+            if not done_checks.is_evidence(msg):
+                continue
+            if msg.name in done_checks.HELPER_RESULT_TOOLS:
+                ran = done_checks.helper_tools_run(msg)
+            else:
+                ran = [msg.name]
+            for name in ran:
+                if isinstance(name, str) and name and name not in names:
+                    names.append(name)
+        return names[-_MAX_TOOLS_USED:]
+    except Exception:  # noqa: BLE001 - the called list only, as before
+        logger.warning("could not list the tools a turn read", exc_info=True)
+        return None
+
+
+def with_tools_used(
+    message: AIMessage, names: list[str], read: list[str] | None = None
+) -> AIMessage:
+    """``names`` (the tools the turn called) under TOOLS_USED_KEY and, when
+    given, ``read`` (those whose result was evidence; may be empty) under
+    TOOLS_READ_KEY. Unchanged when the turn called no tool."""
+    if not names:
+        return message
+    kwargs = {**(message.additional_kwargs or {}), TOOLS_USED_KEY: names}
+    if read is not None:
+        kwargs[TOOLS_READ_KEY] = read
+    return message.model_copy(update={"additional_kwargs": kwargs})
+
+
 def _find_final_ai_message(
     messages: list[BaseMessage], start: int
 ) -> tuple[AIMessage | None, int]:
@@ -342,9 +468,11 @@ def _find_final_ai_message(
         if (
             isinstance(msg, AIMessage)
             and _has_text_content(msg.content)
-            and not getattr(msg, "tool_calls", None)
+            and not _model_calls(msg)
         ):
-            final_ai = msg
+            # An answer that only carries a platform note (C-17) is still an
+            # answer: stored without the note's call.
+            final_ai = _without_note_calls(msg)
         j += 1
     return final_ai, j
 
@@ -404,13 +532,10 @@ def trim_to_qa(
         final_ai, i = _find_final_ai_message(messages, start)
         if final_ai is not None:
             added = [t for t in map(_midrun_text, messages[start:i]) if t is not None]
-            turns.append(
-                (
-                    human,
-                    with_artifact_refs(final_ai, _artifact_refs(messages[start:i])),
-                    added,
-                )
-            )
+            turn = messages[start:i]
+            answer = with_artifact_refs(final_ai, _artifact_refs(turn))
+            answer = with_tools_used(answer, _tools_called(turn), _tools_read(turn))
+            turns.append((human, answer, added))
 
     limit = max_turns if token_budget <= 0 else _BUDGET_MAX_TURNS
     stored = [

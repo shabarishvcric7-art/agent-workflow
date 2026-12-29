@@ -91,7 +91,8 @@ def make_load_skill_tool(skills: list[dict[str, Any]]) -> StructuredTool:
     """
     catalog = {s["name"]: s for s in skills}
     skill_refs = {
-        name: {key: skill[key] for key in ("skill_id", "skill_version_id") if skill.get(key) is not None}
+        name: {key: skill[key] for key in ("skill_id", "skill_version_id", "manifest_hash", "governance_tier")
+               if skill.get(key) is not None}
         for name, skill in catalog.items()
         if skill.get("skill_id") is not None
     }

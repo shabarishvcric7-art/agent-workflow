@@ -53,6 +53,10 @@ AUTH_MODES = (
 LOGIN_TOKEN_HEADER = "login-token"
 AUTHORIZATION_HEADER = "Authorization"
 OBO_TOKEN_PATH = "/api/v1/agent/builder/mcp/obo-token"
+IDENTITY_TOKEN_PATH = "/api/v1/agent/builder/mcp/identity-token"
+#: Who the user is and their role group, signed by the platform; the same
+#: header the platform's chat path sends on every MCP call.
+IDENTITY_TOKEN_HEADER = "X-AgentOS-User-Token"
 
 # (mcp credential, server name) -> (headers, expires_at); expired entries are
 # dropped on read and swept on insert.
@@ -107,6 +111,7 @@ def _verify_ssl() -> Any:
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _identity_cache.clear()
 
 
 def _obo_headers(
@@ -227,6 +232,70 @@ def resolve_headers(
     return _obo_headers(entry, mcp_login_token)
 
 
+# (mcp credential, server name) -> (identity token or "", use until)
+_identity_cache: dict[tuple[str, str], tuple[str, float]] = {}
+#: After a failed fetch, how long a server goes without the header before the
+#: platform is asked again.
+_IDENTITY_RETRY_S = 60.0
+
+
+def _identity_enabled() -> bool:
+    raw = (os.getenv("APP_MCP_IDENTITY_TOKEN_ENABLED") or "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def identity_token(entry: dict[str, Any], mcp_login_token: str | None) -> str | None:
+    """The user's ``X-AgentOS-User-Token`` for this server, or None.
+
+    Asked of the platform with the user's MCP credential and cached until
+    shortly before it expires. Never raises: without it the call goes out
+    exactly as before.
+    """
+    base = platform_base_url()
+    if not mcp_login_token or not base or not _identity_enabled():
+        return None
+    server_name = str(entry.get("server_name") or "")
+    key = (mcp_login_token, server_name)
+    now = time.time()
+    with _lock:
+        cached = _identity_cache.get(key)
+    if cached is not None and cached[1] > now:
+        return cached[0] or None
+    body: dict[str, Any] = {"server_name": server_name}
+    if entry.get("mcp_id") is not None:
+        body["mcp_id"] = entry["mcp_id"]
+    token, use_until = "", now + _IDENTITY_RETRY_S
+    try:
+        with httpx.Client(timeout=5.0, verify=_verify_ssl()) as client:
+            response = client.post(
+                f"{base}{IDENTITY_TOKEN_PATH}",
+                json=body,
+                headers={LOGIN_TOKEN_HEADER: mcp_login_token},
+            )
+        if response.status_code < 400:
+            payload = response.json() or {}
+            token = str(payload.get("token") or "")
+            expires_at = float(payload.get("expires_at") or 0)
+            if token and expires_at > now:
+                use_until = expires_at - min(300.0, (expires_at - now) / 2)
+            else:
+                token = ""
+        else:
+            logger.info(
+                "MCP server '%s': no identity token (platform answered %s)",
+                server_name,
+                response.status_code,
+            )
+    except Exception as exc:  # noqa: BLE001 - the call goes out without it
+        logger.info("MCP server '%s': no identity token: %s", server_name, exc)
+        token = ""
+    with _lock:
+        for dead in [k for k, (_, until) in _identity_cache.items() if until <= now]:
+            _identity_cache.pop(dead, None)
+        _identity_cache[key] = (token, use_until)
+    return token or None
+
+
 def server_configs(
     mcp_config: list[dict[str, Any]], mcp_login_token: str | None
 ) -> dict[str, dict[str, Any]]:
@@ -259,6 +328,11 @@ def server_configs(
         except Exception as exc:  # never let one server break the client build
             logger.warning("MCP server '%s' left out of this request: %s", name, exc)
             continue
+        headers = dict(headers or {})
+        _drop_header(headers, IDENTITY_TOKEN_HEADER)
+        identity = identity_token(entry, mcp_login_token)
+        if identity:
+            headers[IDENTITY_TOKEN_HEADER] = identity
         if headers:
             config["headers"] = headers
         if entry.get(PROXIED_MARK):

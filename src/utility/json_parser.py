@@ -391,6 +391,108 @@ class AgentResponseParser:
         logger.info("Recovered the response envelope from surrounding text")
         return response
 
+    # A response wrapper the model wrote slightly wrong (`_parse_broken_envelope`).
+    _EMPTY_KEY = (
+        r'"(?:chart|diagram|image|jsx_artifact|kg|graph)_response"'
+        r'\s*:\s*(?:\{\s*\}|\[\s*\]|null|"")'
+    )
+    _WRAPPER_START = re.compile(
+        r'\{\s*"(?:text|chart|diagram|image|jsx_artifact)_response"\s*:'
+    )
+    _WRAPPED_TEXT = re.compile(
+        r'\{\s*(?:' + _EMPTY_KEY + r'\s*,\s*)*"text_response"\s*:\s*'
+        r'(\{\s*(?:"format"\s*:\s*"(\w*)"\s*,\s*)?"data"\s*:\s*)?'
+    )
+
+    @staticmethod
+    def _parse_broken_envelope(
+        content: str, default_format: str = "text"
+    ) -> dict[str, Any] | None:
+        """The answer inside a response wrapper that is not valid JSON.
+
+        Only when the whole reply is meant to be the wrapper: it starts with an
+        object whose first key is a response key. None when the JSON reads (the
+        usual parse handles it) or when taking the wrapper off could lose text.
+        """
+        text = content.strip()
+        if text.startswith("```"):
+            text = re.sub(r"\n```\Z", "", re.sub(r"\A```(?:json)?[ \t]*\n", "", text))
+        if not AgentResponseParser._WRAPPER_START.match(text):
+            return None
+        try:
+            json.JSONDecoder().raw_decode(text)
+            return None
+        except json.JSONDecodeError:
+            pass
+        try:
+            # Raw line breaks inside a string are the only fault: keep every key.
+            whole, end = json.JSONDecoder(strict=False).raw_decode(text)
+            if not text[end:].strip(" \r\n\t}"):
+                return AgentResponseParser._validate_response_structure(
+                    AgentResponseParser.recursive_json_parse(whole)
+                )
+        except json.JSONDecodeError:
+            pass
+        found = AgentResponseParser._WRAPPED_TEXT.match(text)
+        if found is None:
+            return None
+        value = text[found.end() :]
+        data = (
+            AgentResponseParser._read_quoted_text(value)
+            if value.startswith('"')
+            else AgentResponseParser._read_unquoted_text(value, 2 if found[1] else 1)
+        )
+        if not data:
+            return None
+        logger.info("Took the answer out of a broken response wrapper")
+        return AgentResponseParser._validate_response_structure(
+            {"text_response": {"format": found[2] or default_format, "data": data}}
+        )
+
+    @staticmethod
+    def _read_quoted_text(value: str) -> str | None:
+        """The string at the start of `value`, closed or cut off."""
+        body = re.match(r'"([^"\\]*(?:\\.[^"\\]*)*)', value, re.DOTALL)
+        rest = value[body.end() :]
+        text = body[1]
+        if rest.startswith('"'):
+            # Only the wrapper's own punctuation and empty keys may follow.
+            tail = (
+                r'(?:[\s,}]|"format"\s*:\s*"\w*"|'
+                + AgentResponseParser._EMPTY_KEY
+                + r")*\Z"
+            )
+            if not re.match(tail, rest[1:]):
+                return None
+        else:
+            text = re.sub(r"(?<!\\)((?:\\\\)*)\\u[0-9a-fA-F]{0,3}\Z", r"\1", text)
+        try:
+            return json.loads(f'"{text}"', strict=False).strip()
+        except json.JSONDecodeError:
+            return None
+
+    @staticmethod
+    def _read_unquoted_text(value: str, opened: int) -> str | None:
+        """Text written without quotes, less the wrapper's closing braces."""
+        sibling = r",\s*" + AgentResponseParser._EMPTY_KEY + r"\Z"
+        text = value.rstrip()
+        while True:
+            empty_key = re.search(sibling, text)
+            if empty_key:
+                text = text[: empty_key.start()].rstrip()
+            elif opened and text.endswith("}") and text.count("}") > text.count("{"):
+                text, opened = text[:-1].rstrip(), opened - 1
+            else:
+                break
+        if (
+            text == "null"
+            or text.startswith(("{", "["))
+            or text.count("}") > text.count("{")
+            or re.search(r'"(?:\w+_response|format)"\s*:', text)
+        ):
+            return None
+        return text
+
     @staticmethod
     def parse_agent_response(response_content: str | dict[str, Any]) -> dict[str, Any]:
         """
@@ -414,6 +516,10 @@ class AgentResponseParser:
 
             # If it's a string, try to parse it
             if isinstance(response_content, str):
+                unwrapped = AgentResponseParser._parse_broken_envelope(response_content)
+                if unwrapped is not None:
+                    return unwrapped
+
                 # Extract from markdown if needed
                 clean_content = AgentResponseParser.extract_json_from_markdown(
                     response_content
@@ -568,6 +674,70 @@ class AgentResponseParser:
                 response["image_response"] = {}
         elif isinstance(ir, dict) and ir:
             AgentResponseParser._validate_image_structure(ir)
+
+    # C-12 (harness flag plain_text_reply): the keys a plain-text answer is
+    # given, as the UI reads them (text, chart, diagram, image, step graph,
+    # JSX artifact; kg_response is set by the turn from its tool calls).
+    @staticmethod
+    def _plain_markdown_response(text: str) -> dict[str, Any]:
+        """The response object for a Markdown answer: every key, visuals empty."""
+        return {
+            "text_response": {"format": "markdown", "data": text},
+            "chart_response": {},
+            "diagram_response": {},
+            "image_response": {},
+            "graph_response": [],
+            "jsx_artifact_response": {},
+            "kg_response": None,
+        }
+
+    @staticmethod
+    def build_plain_text_response(response_content: Any) -> dict[str, Any]:
+        """C-12: the response object for an agent that answers in plain text.
+
+        The answer is Markdown and becomes ``text_response`` as written: a
+        JSON code block in it is part of the answer, not an envelope (the
+        envelope parser would read the block as the reply and drop the
+        prose). The response object is still read when the answer is one: the
+        chart answer the short format text offers, an older turn, or an agent
+        that kept its format block. Anything unexpected falls back to
+        ``parse_agent_response``, today's parse.
+        """
+        try:
+            if not isinstance(response_content, str):
+                return AgentResponseParser.parse_agent_response(response_content)
+            text = response_content
+            keys = AgentResponseParser._ENVELOPE_KEYS
+            if not any(f'"{key}"' in text for key in keys):
+                return AgentResponseParser._plain_markdown_response(text)
+            response = AgentResponseParser._parse_broken_envelope(text, "markdown")
+            if response is not None:
+                response.setdefault("graph_response", [])
+                response.setdefault("jsx_artifact_response", {})
+                response.setdefault("kg_response", None)
+                return response
+            # The brace repair of today's parse too (an envelope with an extra "}").
+            try:
+                whole = json.loads(
+                    AgentResponseParser.validate_and_fix_json_string(
+                        AgentResponseParser.extract_json_from_markdown(text)
+                    )
+                )
+            except (TypeError, ValueError):
+                whole = None
+            if isinstance(whole, dict) and any(key in whole for key in keys):
+                response = AgentResponseParser.parse_agent_response(text)
+            else:
+                response = AgentResponseParser._parse_embedded_envelope(text)
+            if response is None:
+                return AgentResponseParser._plain_markdown_response(text)
+            response.setdefault("graph_response", [])
+            response.setdefault("jsx_artifact_response", {})
+            response.setdefault("kg_response", None)
+            return response
+        except Exception:
+            logger.exception("Plain-text response build failed; parsing it as an envelope")
+            return AgentResponseParser.parse_agent_response(response_content)
 
     @staticmethod
     def _text_only_response(text: str) -> dict[str, Any]:

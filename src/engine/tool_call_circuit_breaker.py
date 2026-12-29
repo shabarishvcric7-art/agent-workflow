@@ -68,13 +68,36 @@ def _looks_like_failure(result: Any) -> bool:
     return False
 
 
-class ToolCallCircuitBreakerMiddleware(AgentMiddleware):
-    """Stop identical failing tool calls after N consecutive attempts."""
+# C-19 (harness flag repeat_stopper_retry): the breaker's message asks for a
+# different approach instead of "finish with what you have"; on the second
+# firing in one run the next step runs without tools (final_step, C-166).
+# response_metadata key marking a refused call (final_step.STOP_MARK_KEY).
+REPEAT_STOP_KEY = "aos_repeat_stop"
 
-    def __init__(self, max_consecutive_failures: int = 3) -> None:
+
+def _prior_firings(request: ToolCallRequest) -> int:
+    """Repeat-stopper firings earlier in this run (final_step.state_firings);
+    0 when the state cannot be read."""
+    try:
+        from src.engine.final_step import state_firings
+
+        return state_firings(getattr(request, "state", None) or {})
+    except Exception:  # noqa: BLE001 - the wording never breaks a tool call
+        return 0
+
+
+class ToolCallCircuitBreakerMiddleware(AgentMiddleware):
+    """Stop identical failing tool calls after N consecutive attempts.
+
+    ``retry_wording`` (harness flag ``repeat_stopper_retry``, C-19): the
+    message says try a different approach; a second firing in the run says
+    the next step has no tools (the limit middleware then forces it)."""
+
+    def __init__(self, max_consecutive_failures: int = 3, retry_wording: bool = False) -> None:
         super().__init__()
         self._max = max(1, max_consecutive_failures)
         self._failures: dict[str, int] = {}
+        self._retry_wording = retry_wording
 
     @staticmethod
     def _fingerprint(request: ToolCallRequest) -> str:
@@ -96,6 +119,8 @@ class ToolCallCircuitBreakerMiddleware(AgentMiddleware):
             tool_name,
             failures,
         )
+        if self._retry_wording:
+            return self._retry_message(request, tool_name, failures)
         return ToolMessage(
             content=(
                 f"Tool '{tool_name}' has already failed {failures} times with "
@@ -107,6 +132,32 @@ class ToolCallCircuitBreakerMiddleware(AgentMiddleware):
             tool_call_id=(request.tool_call or {}).get("id", ""),
             name=tool_name,
             status="error",
+        )
+
+    @staticmethod
+    def _retry_message(request: ToolCallRequest, tool_name: str, failures: int) -> ToolMessage:
+        lead = (
+            f"Tool '{tool_name}' has already failed {failures} times with these "
+            "exact arguments; this call was NOT executed again. Repeating the "
+            "same call cannot succeed."
+        )
+        if _prior_firings(request) >= 1:
+            tail = (
+                " Repeated calls have now been stopped twice in this run, so "
+                "the next step runs without tools: give your answer with what "
+                "you have, and say what failed."
+            )
+        else:
+            tail = (
+                " Try a different approach: other arguments, another tool, or "
+                "a way around the failure."
+            )
+        return ToolMessage(
+            content=lead + tail,
+            tool_call_id=(request.tool_call or {}).get("id", ""),
+            name=tool_name,
+            status="error",
+            response_metadata={REPEAT_STOP_KEY: "circuit_breaker"},
         )
 
     def _before(self, request: ToolCallRequest) -> tuple[str, ToolMessage | None]:

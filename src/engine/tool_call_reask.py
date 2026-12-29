@@ -18,6 +18,10 @@ no provider sees a tool call without its result.
 
 Harmless on an older multiplexer, which never sets ``invalid_tool_calls``.
 The platform has its own copy in agentbuilder-be ``src/engine/``.
+
+``notes_as_tool_results`` (harness flag, C-17): the instruction answers a
+call the app adds to the model's reply (``src.engine.platform_notes``)
+instead of arriving as a user-role message.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from langchain.agents.middleware.types import AgentState, PrivateStateAttr, hook
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.channels.untracked_value import UntrackedValue
 
-from src.engine import turn_notices
+from src.engine import platform_notes, turn_notices
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +65,10 @@ def _names(invalid: list[dict[str, Any]]) -> list[str]:
 class ToolCallReaskMiddleware(AgentMiddleware):
     state_schema = ToolCallReaskState
 
-    def __init__(self, max_reasks: int = 2) -> None:
+    def __init__(self, max_reasks: int = 2, *, notes_as_tool_results: bool = False) -> None:
         super().__init__()
         self._max = max(0, max_reasks)
+        self._notes_as_tool_results = notes_as_tool_results
 
     @hook_config(can_jump_to=["model"])
     def after_model(self, state, runtime):
@@ -110,10 +115,17 @@ class ToolCallReaskMiddleware(AgentMiddleware):
             names,
             cut_off,
         )
+        carried = None
+        if self._notes_as_tool_results:
+            # Same id: the reply is replaced by a copy without the invalid
+            # call and with the call that carries the note.
+            carried = platform_notes.note_messages(
+                last, _reask_result_text(names, cut_off), _REASK_MARK, drop_invalid=True
+            )
         return {
             "jump_to": "model",
             "tool_call_reasks": reasks + 1,
-            "messages": [
+            "messages": carried or [
                 # Same id: the reply is replaced by a copy without the call.
                 last.model_copy(update={"invalid_tool_calls": []}),
                 _reask_message(names, cut_off),
@@ -121,6 +133,13 @@ class ToolCallReaskMiddleware(AgentMiddleware):
         }
 
     def before_model(self, state, runtime):
+        """The re-ask below, then (C-10) any invalid call nothing answers is
+        settled in the same update (platform_notes.with_settled)."""
+        return platform_notes.with_settled(
+            list(state.get("messages") or []), self._reask_before(state)
+        )
+
+    def _reask_before(self, state):
         """Valid and invalid calls in one reply (same rule as the platform's
         InvalidToolCallMiddleware): the valid ones have run; once their
         results are in, the instruction is added (once) before the next
@@ -131,21 +150,57 @@ class ToolCallReaskMiddleware(AgentMiddleware):
             index -= 1
         if index == len(messages) - 1 or index < 0:
             return None
+        if any(platform_notes.is_note_result(m) for m in messages[index + 1:]):
+            return None  # the note is already there (C-17)
         source = messages[index]
         invalid = list(getattr(source, "invalid_tool_calls", None) or [])
-        if not isinstance(source, AIMessage) or not invalid or not source.tool_calls:
+        if not isinstance(source, AIMessage) or not invalid or not platform_notes.model_calls(source):
             return None
         reasks = state.get("tool_call_reasks", 0)
         if reasks >= self._max:
             return None
         names = ", ".join(f"`{n}`" for n in _names(invalid))
+        carried = None
+        if self._notes_as_tool_results:
+            carried = platform_notes.note_messages(
+                source, _reask_result_text(names, _truncated(source)), _REASK_MARK, drop_invalid=True
+            )
         return {
             "tool_call_reasks": reasks + 1,
-            "messages": [_reask_message(names, _truncated(source))],
+            "messages": carried or [_reask_message(names, _truncated(source))],
         }
 
 
+_REASK_MARK = "tool_call_reask"
+
+
 def _reask_message(names: str, cut_off: bool) -> HumanMessage:
+    return HumanMessage(
+        additional_kwargs={INTERNAL_MESSAGE_KEY: _REASK_MARK},
+        content=_reask_text(names, cut_off),
+    )
+
+
+def _reask_result_text(names: str, cut_off: bool) -> str:
+    """C-17: the re-ask as a tool result, worded as an outcome (a tool
+    result is data in every core protocol, never an instruction)."""
+    reason = (
+        "were cut off because the reply reached the output limit"
+        if cut_off
+        else "were not valid JSON"
+    )
+    hint = (
+        " Shorter arguments, or the work split into several smaller calls, fit."
+        if cut_off
+        else ""
+    )
+    return (
+        f"The call to {names} did not run: its arguments {reason}. "
+        "Only a call with complete arguments runs." + hint
+    )
+
+
+def _reask_text(names: str, cut_off: bool) -> str:
     reason = (
         "were cut off because the reply reached the output limit"
         if cut_off
@@ -156,10 +211,7 @@ def _reask_message(names: str, cut_off: bool) -> HumanMessage:
         if cut_off
         else ""
     )
-    return HumanMessage(
-        additional_kwargs={INTERNAL_MESSAGE_KEY: "tool_call_reask"},
-        content=(
-            f"Your call to {names} did not run: its arguments {reason}. "
-            "Send the call again with complete arguments." + hint
-        ),
+    return (
+        f"Your call to {names} did not run: its arguments {reason}. "
+        "Send the call again with complete arguments." + hint
     )

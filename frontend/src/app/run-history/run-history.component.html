@@ -257,6 +257,13 @@
           <p class="rh__muted">{{ selected.title || selected.ticket_id }} · {{ statusLabel(selected.status) }}</p>
           @if (selected.error) {
             <p class="rh__error">{{ selected.error }}</p>
+            <!-- A run stopped at a turn limit keeps its partial answer: shown under the note. -->
+            @if (resultText(selected.result)) {
+              <app-chat-response-renderer
+                [response]="resultResponse(selected.result)"
+                [fallbackText]="resultText(selected.result)"
+              />
+            }
           } @else if (resultText(selected.result)) {
             <app-chat-response-renderer
               [response]="resultResponse(selected.result)"

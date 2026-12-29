@@ -91,12 +91,13 @@ RELAY_PREVIEW_CHARS = 2000
 
 def _relayed_span(span: dict[str, Any]) -> dict[str, Any]:
     """One span of an oversized report: previews trimmed, prompt content out."""
+    from src.observability.message_preview import shorten_preview
     from src.observability.metrics_callback import CONTENT_ATTRIBUTES
 
     out = dict(span)
     for key in ("input_preview", "output_preview"):
         if isinstance(out.get(key), str):
-            out[key] = out[key][:RELAY_PREVIEW_CHARS]
+            out[key] = shorten_preview(out[key], RELAY_PREVIEW_CHARS)
     if isinstance(out.get("attributes"), dict):
         out["attributes"] = {
             k: v for k, v in out["attributes"].items() if k not in CONTENT_ATTRIBUTES

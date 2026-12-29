@@ -220,32 +220,140 @@ Responses: `401` for a wrong token, `503` when the deployment has no token
 Such a session carries no AgentOS identity: like a local login, it cannot use
 MCP servers that require the platform credential.
 
-#### Sessions for a named user
+#### Sessions for a signed-in Microsoft user (token exchange)
 
-Add `user`, the AgentOS email of the person the calling system acts for, and
-the session is that person's instead:
+For a calling system that signs its users in with Microsoft. It opens a session
+that **is** that user - their access, their MCP tools, on-behalf-of servers
+(SharePoint, Graph, Databricks, ...) running as them - by OAuth 2.0 token
+exchange (RFC 8693).
+
+One-time setup in Entra (per AgentOS environment):
+
+1. The AgentOS app registration exposes the delegated scope
+   `api://<agentos-client-id>/access_as_user`, with **Who can consent: Admins
+   only**, so a user can never consent to an unknown app on their own.
+2. The calling system's own app registration is added under **Expose an API ->
+   Authorized client applications** of the AgentOS registration (or granted
+   admin consent). Once per calling app.
+
+One-time setup in AgentOS: when deploying the workflow, switch on **Token
+exchange** and enter the calling system's Microsoft application (client) ID(s),
+at most 10. Token exchange works only for the client IDs listed on the
+workflow's current deployment (the token's `azp`, or `appid` for v1 tokens);
+with none listed the app has no token exchange. A redeploy keeps the IDs the
+form shows.
+
+Then, per user:
+
+1. The calling system's server gets a token for AgentOS on-behalf-of its
+   signed-in user, e.g. MSAL
+   `acquire_token_on_behalf_of(user_token, ["api://<agentos-client-id>/access_as_user"])`.
+2. It exchanges that token here:
 
 ```bash
-curl -X POST https://<app>/api/v1/sessions   -H "X-App-Token: aosapp_..."   -H "Content-Type: application/json"   -d '{"user": "jane.doe@example.com", "client_name": "billing-bot"}'
+curl -X POST https://<app>/api/v1/sessions/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+  --data-urlencode "subject_token=<the Entra token>" \
+  --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:access_token" \
+  --data-urlencode "client_secret=aosapp_..." \
+  --data-urlencode "client_name=ticket-desk"
 ```
 
-The app passes the token and the email to AgentOS
-(`POST /api/v1/agent/builder/auth/launch/user-session`), which checks the
-token against the workflow's current deployment and runs the same check as a
-launch: the user must exist, be active, and be allowed to run the app (the
-workflow's groups, and every agent and datasource under it). The answer is
-the user's own session - `data` carries their `user_id`, `username`, `email`
-and `role` - with the same MCP credential a launch gives, re-checked against
-AgentOS on every chat turn like a launched session.
+The API token may travel as `X-App-Token` instead of `client_secret`, and the
+body may be JSON. The app passes both tokens to AgentOS
+(`POST /api/v1/agent/builder/auth/launch/token-exchange`), which checks the API
+token against the workflow's current deployment and the Microsoft token against
+Entra: signed for the AgentOS tenant, addressed to AgentOS, carrying
+`access_as_user`, unexpired, requested by a listed client ID. The user is the
+AgentOS account linked to the token's Entra object id (`oid`), never matched by
+sign-in name or email: a user who has never signed in to AgentOS is refused
+until they do. They must be active, and pass the same check as a launch (the
+workflow's groups, and every agent and datasource under it).
 
-On-behalf-of MCP servers then act as that user. They need the user's company
-sign-in, which AgentOS keeps from the user's own sign-ins: `data.sso_available`
-is `false` when the user has not signed in to AgentOS with their company
-account recently, and such tools fail until they do.
+Group memberships are saved when the user signs in to AgentOS in a browser.
+If that was more than 7 days ago (`TOKEN_EXCHANGE_GROUP_MAX_AGE_DAYS` on the
+platform), the exchange is refused with `403` until they sign in once in a
+browser, so a removal from an Entra group cannot be outlived.
 
-Responses: `401` for a wrong token, `403` when the user is unknown, inactive
-or not allowed to run the app, `503` when the app has no
-`AGENTOS_PLATFORM_BASE_URL` or AgentOS cannot be reached.
+The answer carries `access_token` (send it as `Authorization: Bearer`),
+`expires_in`, and `data` with the user's `user_id`, `username`, `email` and
+`role`. The session is re-checked against AgentOS on every chat turn like a
+launched one. On-behalf-of tools get the user's company sign-in for this session
+only: AgentOS redeems the presented token on-behalf-of the user and keeps the
+result with the session (about an hour), never in the user's own sign-in for
+the rest of the platform. `data.sso_available` is `false` when Entra would not
+redeem it; on-behalf-of tools then fail, and a fresh exchange restores them.
+Every session issued is recorded as an `app_user_session_issued` event naming
+the user, the deployment and the calling client ID.
+
+Errors use OAuth's shape (`{"error": ..., "error_description": ...}`):
+`400 unsupported_grant_type` / `invalid_request`, `401 invalid_client` (API
+token), `401 invalid_grant` (Microsoft token), `403 access_denied` (token
+exchange off for the app, client ID not listed, user unknown, inactive, groups
+not refreshed or not allowed), `503 temporarily_unavailable`.
+
+`POST /sessions` no longer accepts `user` (an email): anyone holding the API
+token could have named anyone. It answers `400` with a pointer here.
+
+#### Sessions for any other user (sign-in redirect)
+
+For a calling system whose users do not sign in with Microsoft. The user signs
+in to AgentOS themselves and approves; the calling system gets a one-time code
+for a session that **is** that user. OAuth 2.0 authorization code with PKCE
+(RFC 6749, RFC 7636).
+
+One-time setup: when deploying the workflow in AgentOS, switch on **Sign-in
+redirect** and enter the calling system's callback URL(s), e.g.
+`https://tickets.rockwellautomation.com/agentos/callback`. Absolute `https`
+(plain `http` only for `localhost`), matched exactly, at most 10, and only on
+the hosts the platform allows (`SIGN_IN_REDIRECT_ALLOWED_HOSTS`, default
+`*.rockwellautomation.com`; narrowing it also retires URLs registered before).
+A redeploy keeps the URLs the form shows; without any, the app has no sign-in
+redirect.
+
+Then, per user:
+
+1. The calling system makes a random `code_verifier` (43-128 characters) and a
+   `state`, keeps both, and sends the user's browser to:
+
+```
+https://<app>/api/v1/sessions/authorize?response_type=code
+  &redirect_uri=<a registered URL>
+  &code_challenge=<BASE64URL(SHA256(code_verifier))>
+  &code_challenge_method=S256
+  &state=<state>
+```
+
+2. The browser goes on to AgentOS. The user signs in there if they have to,
+   sees which app is asking, that it will act as them (naming the connected
+   tools that use their own sign-in) and for how long, and where they will be
+   sent, and chooses **Allow** or **Cancel**. They come back to `redirect_uri` with `code` and `state`, or
+   with `error=access_denied`. A URL that is not registered is refused with
+   `400` and the browser is sent nowhere.
+3. The calling system checks `state`, then redeems the code from its server
+   (within 5 minutes, once):
+
+```bash
+curl -X POST https://<app>/api/v1/sessions/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode "grant_type=authorization_code" \
+  --data-urlencode "code=<code>" \
+  --data-urlencode "redirect_uri=<the same registered URL>" \
+  --data-urlencode "code_verifier=<code_verifier>" \
+  --data-urlencode "client_secret=aosapp_..."
+```
+
+The app passes the code, verifier and its API token to AgentOS
+(`POST /api/v1/agent/builder/auth/launch/code-exchange`), which checks that the
+code is unused, was issued for this deployment and redirect URL, and that the
+verifier matches; the user must still pass the same check as a launch. The
+answer is the same as the token exchange's. On-behalf-of tools use the company
+sign-in the user approved from (`data.sso_available`).
+
+A wrong or reused code, verifier or redirect URL is `401 invalid_grant`; a code
+is spent by its first redeem, right or wrong. A redeploy between the sign-in and
+the redeem also spends it.
 
 ### SSE Chat API
 

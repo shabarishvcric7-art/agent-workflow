@@ -17,6 +17,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Callable, Optional
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -24,12 +25,25 @@ from langchain_core.callbacks import BaseCallbackHandler
 from src.observability import cost_engine, model_catalog_cache, otlp_emitter
 from src.observability.context import RunContext
 from src.observability.kg_tool_spans import annotate_kg_span, is_kg_tool
+from src.observability.message_preview import (
+    call_part,
+    fit_messages,
+    load_messages,
+    message as chat_message,
+    result_part,
+    text_message,
+    text_part,
+)
 from src.observability.metrics_writer import metrics_writer
 
 logger = logging.getLogger(__name__)
 
 # Error text, and attributes a recorded (standalone app) run carries in.
 PREVIEW_CHARS = 2000
+# What a message keeps of its labels, which the model or the client chose: a
+# role or finish reason, then a tool's name or a call's id.
+_LABEL_CHARS = 64
+_NAME_CHARS = 256
 
 
 def _content_cap() -> int:
@@ -226,8 +240,9 @@ _INCOMPLETE_REASONS = {
     "max_output_tokens": "length",
     "content_filter": "content_filter",
 }
-# LangChain's own message ids ("run-<uuid>", "lc_run--<uuid>"), not the provider's.
-_LANGCHAIN_RUN_ID = re.compile(r"^(lc_)?run-")
+# LangChain's own message ids ("run-<uuid>", "lc_run--<uuid>", and from
+# langchain-core 1.9 the "lc_<uuid4>" every new message gets), not the provider's.
+_LANGCHAIN_RUN_ID = re.compile(r"^(lc_)?run-|^lc_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
 def _finish_reason(metadata: Any) -> Optional[str]:
@@ -298,6 +313,46 @@ def _content(value: Any) -> Optional[str]:
     return _preview(value, CONTENT_CHARS)
 
 
+def _clean_part(part: dict) -> dict:
+    """A part with its text redacted and capped, before it is escaped into JSON,
+    where a credential on a second line would no longer match."""
+    part = dict(part)
+    for key in ("content", "response"):
+        if key in part:
+            part[key] = _content(part[key]) or ""
+    for key in ("id", "name"):
+        if key in part:
+            part[key] = _preview(part[key], _NAME_CHARS) or ""
+    if "arguments" in part:
+        text = _content(
+            part["arguments"]
+            if isinstance(part["arguments"], str)
+            else json.dumps(part["arguments"], default=str)
+        )
+        try:
+            part["arguments"] = json.loads(text)
+        except (TypeError, ValueError, RecursionError):
+            part["arguments"] = text
+    return part
+
+
+def _messages_json(messages: list) -> Optional[str]:
+    """``{role, parts}`` messages as a span stores them, or None when there are none."""
+    cleaned = [{**m, "parts": [_clean_part(p) for p in m["parts"]]} for m in messages]
+    for m in cleaned:
+        if m.get("finish_reason"):
+            m["finish_reason"] = str(m["finish_reason"])[:_LABEL_CHARS]
+    return fit_messages(cleaned, CONTENT_CHARS) if cleaned else None
+
+
+def _recorded_content(value: Any) -> Optional[str]:
+    """``_content`` for a preview a recorded run carries in."""
+    messages = load_messages(value)
+    if messages is None:
+        return _content(value)
+    return _messages_json(messages)
+
+
 def _last_message_text(messages: Any, kinds: tuple) -> Optional[str]:
     """Text of the last message of one of ``kinds`` (human / ai) in a list."""
     if not isinstance(messages, (list, tuple)):
@@ -320,28 +375,108 @@ _HUMAN = ("human", "user")
 _AI = ("ai", "assistant")
 
 
+def _as_message(message: Any) -> Any:
+    """A state's message with a message's attributes: graph state also holds
+    dicts, ``(role, content)`` pairs and bare strings (the user's)."""
+    if isinstance(message, str):
+        return SimpleNamespace(type="human", content=message)
+    if isinstance(message, (list, tuple)) and len(message) == 2:
+        return SimpleNamespace(type=message[0], content=message[1])
+    if isinstance(message, dict):
+        return SimpleNamespace(
+            type=message.get("type") or message.get("role"),
+            content=message.get("content") or "",
+            tool_calls=[c for c in message.get("tool_calls") or [] if _get(c, "name")],
+            tool_call_id=message.get("tool_call_id"),
+        )
+    return message
+
+
+def _last_said(messages: Any) -> Optional[str]:
+    """For a state with no message of the kind wanted: its last one that is not
+    a system message. Never the state's repr, which carries the system prompt."""
+    for item in reversed(messages):
+        item = _as_message(item)
+        if not _is_system(item):
+            parts = _message_parts(item)
+            if any(p["type"] != "text" or p["content"].strip() for p in parts):
+                return _messages_json([chat_message(_message_role(item), parts)])
+    return None
+
+
+_MESSAGE_KINDS = ("human", "user", "ai", "assistant", "system", "developer", "tool")
+
+
+def _is_message(value: Any) -> bool:
+    if isinstance(value, dict):
+        return "content" in value and (value.get("role") or value.get("type")) in _MESSAGE_KINDS
+    return hasattr(value, "content") and isinstance(getattr(value, "type", None), str)
+
+
+def _as_state(value: Any) -> Any:
+    """A message, or a bare list of them, as the state that holds it."""
+    if type(value).__name__ == "Command" and isinstance(getattr(value, "update", None), dict):
+        return value.update
+    if _is_message(value):
+        return {"messages": [value]}
+    if isinstance(value, (list, tuple)) and value and all(map(_is_message, value)):
+        return {"messages": list(value)}
+    return value
+
+
+def _since_the_question(messages: Any) -> Any:
+    """The messages after the last user message: what this turn produced.
+
+    A single message is what a node returned, whoever it is from.
+    """
+    if len(messages) > 1:
+        for index in range(len(messages) - 1, -1, -1):
+            if _message_role(_as_message(messages[index])) == "user":
+                return messages[index + 1 :]
+    return messages
+
+
 def _chain_input(inputs: Any) -> Optional[str]:
     """An agent span's input: the user's message, not the graph state repr.
 
     A graph's input is its state dict, whose str() is every message of the
     conversation with escapes. The span keeps what the agent was asked: the
-    last user message, or the workflow query; anything else as it is.
+    last user message, the workflow query, or the answer a paused run resumes
+    with; anything else without messages as it is.
     """
+    inputs = _as_state(inputs)
     if isinstance(inputs, dict):
         text = _last_message_text(inputs.get("messages"), _HUMAN)
         if text is None and isinstance(inputs.get("query"), str):
             text = inputs["query"]
         if text is not None:
-            return _content(text)
+            return _messages_json([text_message("user", text)])
+        if isinstance(inputs.get("messages"), (list, tuple)):
+            return _last_said(inputs["messages"])
+    resume = getattr(inputs, "resume", None)
+    if resume is not None:
+        if not isinstance(resume, str):
+            resume = json.dumps(redact(resume, mask_identity=True), default=str)
+        return _messages_json([text_message("user", resume)])
     return _content(inputs)
 
 
 def _chain_output(outputs: Any) -> Optional[str]:
-    """An agent span's output: the agent's last answer, not the state repr."""
+    """An agent span's output: this turn's answer, not the state repr.
+
+    A run that stopped at a tool call, waiting for approval, shows that call.
+    An earlier turn's answer is never taken for this one's.
+    """
+    outputs = _as_state(outputs)
     if isinstance(outputs, dict):
-        text = _last_message_text(outputs.get("messages"), _AI)
-        if text is not None:
-            return _content(text)
+        messages = outputs.get("messages")
+        if isinstance(messages, (list, tuple)):
+            turn = _since_the_question(messages)
+            waiting = bool(turn) and getattr(_as_message(turn[-1]), "tool_calls", None)
+            text = None if waiting else _last_message_text(turn, _AI)
+            if text is not None:
+                return _messages_json([text_message("assistant", text)])
+            return _last_said(turn)
     return _content(outputs)
 
 
@@ -371,31 +506,125 @@ def _message_text(content: Any) -> str:
     return str(content)
 
 
-def _prompt_line(message: Any) -> str:
-    """One message of a chat call as an LLM span's input shows it.
+def _tool_calls(msg: Any) -> list[tuple]:
+    """The tool calls a message made as ``(id, name, arguments)``, arguments
+    masked as a tool span's are."""
+    return [
+        (_get(call, "id"), _get(call, "name"), redact(_get(call, "args"), mask_identity=True))
+        for call in getattr(msg, "tool_calls", None) or []
+    ]
 
-    Its role, the tool call it answers, its text, and the tool calls it made:
-    an assistant turn that only called a tool has no text, and without its
-    calls the tool results after it answer nothing the reader can see. The
-    arguments are masked as a tool span's are. If any of that fails, the line
-    falls back to role and text, so the span is still opened.
-    """
+
+def _tool_call_lines(msg: Any) -> list[str]:
+    """The tool calls a message made, one line each, for the token estimate."""
+    lines = []
+    for call_id, name, args in _tool_calls(msg):
+        try:
+            args = json.dumps(args, default=str)
+        except Exception:
+            args = str(args)
+        lines.append(f"tool_call {name} [{call_id}]: {args}")
+    return lines
+
+
+def _prompt_line(message: Any) -> str:
+    """One message of a chat call as flat text, for the token estimate."""
     role = getattr(message, "type", "message")
     text = _message_text(getattr(message, "content", message))
     try:
         call_id = getattr(message, "tool_call_id", None)
         head = f"{role} [{call_id}]" if call_id else role
-        lines = [f"{head}: {text}"]
-        for call in getattr(message, "tool_calls", None) or []:
-            args = redact(_get(call, "args"), mask_identity=True)
-            try:
-                args = json.dumps(args, default=str)
-            except Exception:
-                args = str(args)
-            lines.append(f"  tool_call {_get(call, 'name')} [{_get(call, 'id')}]: {args}")
-        return "\n".join(lines)
+        return "\n".join(
+            [f"{head}: {text}"] + [f"  {line}" for line in _tool_call_lines(message)]
+        )
     except Exception:
         return f"{role}: {text}"
+
+
+_ROLES = {"human": "user", "ai": "assistant", "function": "tool"}
+_TOOL_CALL_BLOCKS = ("tool_use", "tool_call", "function_call")
+_SYSTEM_ROLES = ("system", "developer")
+
+
+def _message_role(message: Any) -> str:
+    kind = getattr(message, "type", None)
+    if kind == "chat":
+        kind = getattr(message, "role", None)
+    kind = str(kind or "message")
+    if kind.endswith("MessageChunk"):
+        kind = kind[: -len("MessageChunk")].lower()
+    return _ROLES.get(kind, kind)[:_LABEL_CHARS]
+
+
+def _is_system(message: Any) -> bool:
+    """Whether a message is an instruction to the model, which belongs to
+    ``system_instructions`` and not to the conversation."""
+    return _message_role(message).lower() in _SYSTEM_ROLES
+
+
+def _message_parts(msg: Any) -> list:
+    """A message as parts: its text, the calls it made, or the call it answers.
+
+    A tool result is one part with the id of the call it answers. An assistant
+    turn lists the calls it made: one that only called a tool has no text, and
+    without its calls the results after it answer nothing the reader can see.
+    If that fails, the text alone is kept.
+    """
+    content = getattr(msg, "content", msg)
+    try:
+        calls = _tool_calls(msg)
+        if calls and isinstance(content, list):
+            # The same calls again, as provider content blocks.
+            content = [
+                block
+                for block in content
+                if not (isinstance(block, dict) and block.get("type") in _TOOL_CALL_BLOCKS)
+            ]
+        text = _message_text(content)
+        call_id = getattr(msg, "tool_call_id", None)
+        if call_id:
+            return [result_part(call_id, text)]
+        parts = [text_part(text)] if text else []
+        parts += [call_part(*call) for call in calls]
+        return parts or [text_part("")]
+    except Exception:
+        return [text_part(_message_text(content))]
+
+
+def _input_messages(messages: Any) -> Optional[str]:
+    """A chat call's conversation. System messages are left to
+    ``system_instructions``."""
+    return _messages_json(
+        [
+            chat_message(_message_role(item), _message_parts(item))
+            for batch in messages or []
+            for item in batch or []
+            if not _is_system(item)
+        ]
+    )
+
+
+def _reply_finish_reason(generation: Any, msg: Any) -> Optional[str]:
+    """Why the model stopped, as the provider reports it."""
+    info = getattr(generation, "generation_info", None)
+    metadata = getattr(msg, "response_metadata", None)
+    return _finish_reason(metadata) or _finish_reason(info)
+
+
+def _output_message(generation: Any) -> Optional[str]:
+    """The model's reply, or None when it said and called nothing."""
+    msg = getattr(generation, "message", None)
+    text = getattr(generation, "text", None)
+    try:
+        calls = _tool_calls(msg)
+    except Exception:
+        calls = []
+    if not text and not calls:
+        text = _message_text(getattr(msg, "content", None) or "")
+    parts = ([text_part(text)] if text else []) + [call_part(*call) for call in calls]
+    if not parts:
+        return None
+    return _messages_json([chat_message("assistant", parts, _reply_finish_reason(generation, msg))])
 
 
 def _content_chars(content: Any) -> int:
@@ -625,7 +854,7 @@ def _system_instructions(messages: Any) -> Optional[str]:
         _message_text(getattr(message, "content", ""))
         for batch in (messages or [])
         for message in (batch if isinstance(batch, (list, tuple)) else [batch])
-        if getattr(message, "type", None) == "system"
+        if _is_system(message)
     ]
     text = "\n\n".join(part for part in parts if part)
     return text or None
@@ -1239,7 +1468,7 @@ class AosMetricsCallback(BaseCallbackHandler):
                 parent_run_id,
                 serialized,
                 metadata,
-                _content(joined) or None,
+                _input_messages(messages),
                 len(joined),
                 **kwargs,
             )
@@ -1356,7 +1585,7 @@ class AosMetricsCallback(BaseCallbackHandler):
                 parent_run_id,
                 serialized,
                 metadata,
-                _content(joined) or None,
+                _messages_json([text_message("user", str(p)) for p in (prompts or [])]),
                 len(joined),
                 **kwargs,
             )
@@ -1498,7 +1727,7 @@ class AosMetricsCallback(BaseCallbackHandler):
             output_preview = None
             generations = getattr(response, "generations", None) or []
             if generations and generations[0]:
-                output_preview = _content(self._generation_text(generations[0][0]))
+                output_preview = _output_message(generations[0][0])
 
             span["usage"] = dict(usage)
             span["cost_nano"] = cost_nano
@@ -2507,8 +2736,8 @@ def _recorded_span(
         "start_time": start,
         "end_time": _parse_time(raw.get("end_time")) or start,
         "duration_ms": _recorded_number(raw.get("duration_ms")),
-        "input_preview": _content(raw.get("input_preview")),
-        "output_preview": _content(raw.get("output_preview")),
+        "input_preview": _recorded_content(raw.get("input_preview")),
+        "output_preview": _recorded_content(raw.get("output_preview")),
         "usage": (
             {key: _int(usage.get(key)) for key in _USAGE_KEYS} if usage else None
         ),

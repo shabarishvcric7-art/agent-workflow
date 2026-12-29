@@ -15,6 +15,7 @@ from contextlib import ExitStack, asynccontextmanager
 from html import escape as html_escape
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import parse_qsl, urlencode
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import aiofiles
@@ -24,11 +25,17 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.errors import GraphBubbleUp
 from pydantic import BaseModel
 from sqlalchemy import create_engine, or_
 from sqlalchemy.orm import Session, sessionmaker
@@ -203,6 +210,17 @@ from src.utility.lynx_gateway import row_recheck_seconds as lynx_row_recheck_sec
 from src.utility.mcp_proxy import apply_platform_proxy
 from src.services import artifacts_app as artifacts_rt  # html artifacts
 from src.engine import guardrail_layout  # guardrail contract (guardrail-v1)
+from src.engine import harness_flags  # harness upgrade flags (ITMLEDSI-9261)
+from src.engine import platform_notes  # C-17: notes as tool results
+from src.engine import done_checks  # C-16 / C-165 / C-175: the done-check gate
+from src.engine import agent_tasks  # C-159 / C-160: tasks on an agent
+from src.engine import delegate  # C-20: a helper with a brief and a typed report
+from src.engine import task_steps  # C-161: several tasks as separate steps
+from src.engine import plain_text_reply  # C-12: the reply is plain text
+from src.engine import agent_ask  # C-21: ask_user for a lone agent
+from src.engine import turn_spend  # ITMLEDSI-9263: the hand-off limit (turn_spend_block)
+from src.engine import member_report  # C-45: the member's typed report (member_typed_report)
+from src.engine import member_visuals  # C-46: visuals by ref (member_visual_passthrough)
 from src.engine import turn_notices
 from src.engine.supervisor_planning import (
     SUPERVISOR_NODE,
@@ -246,7 +264,12 @@ from src.engine.agent_skills import (
 from src.utility import memory_policy
 from src.agent_memory import recall as memory_recall
 from src.agent_memory import remember as memory_remember
-from src.utility.state_trimmer import STORED_QUERY_KEY, trim_to_qa, turn_count
+from src.utility.state_trimmer import STORED_QUERY_KEY, trim_to_qa, turn_count, use_done_checks
+
+# The trimmer imports nothing from src: it gets the done-check module from
+# here, so a stored answer records the tools whose result was evidence
+# (aos_tools_read) for the next turns' grounding check (architect review F2).
+use_done_checks(done_checks)
 from src.utility.mcp_token import decrypt_mcp_token, encrypt_mcp_token
 from src.utility import app_redis_keys
 from src.utility.app_token import (
@@ -823,7 +846,11 @@ SCHEDULE_OWNER = schedule_owner(AOS_APP_ID)
 
 
 _SCHEDULE_SESSION_PATH = "/api/v1/agent/builder/auth/launch/schedule-session"
-_USER_SESSION_PATH = "/api/v1/agent/builder/auth/launch/user-session"
+_TOKEN_EXCHANGE_PATH = "/api/v1/agent/builder/auth/launch/token-exchange"
+#: Sign-in redirect: where GET /sessions/authorize sends the browser, and where
+#: POST /sessions/token redeems the code it brings back.
+_SIGN_IN_AUTHORIZE_PATH = "/api/v1/agent/builder/auth/launch/authorize"
+_CODE_EXCHANGE_PATH = "/api/v1/agent/builder/auth/launch/code-exchange"
 #: Where the schedule as edited or paused from Run History is kept; every
 #: replica reads it before a run, so a change on one applies to all.
 SCHEDULE_STATE_KEY = f"workflow:app:{AOS_APP_ID}:schedule_state"
@@ -901,7 +928,7 @@ def _app_tool_result_store():
     return store
 
 
-def _tool_output_clamp():
+def _tool_output_clamp(agent_config: dict | None = None):
     """The member agents' tool-output clamp. A result above
     ``APP_TOOL_RESULT_CLAMP_CHARS`` (40,000) is kept in the app's tool-result
     store: the agent is shown ``APP_TOOL_RESULT_PREVIEW_CHARS`` (12,000) of it
@@ -910,11 +937,19 @@ def _tool_output_clamp():
 
     ``APP_TOOL_RESULT_STORE=false`` cuts the result at
     ``TOOL_OUTPUT_CLAMP_CHARS`` instead and drops the rest.
+
+    C-167 (harness flag ``honest_result_pointers`` on ``agent_config``): the
+    clamp records what the agent was shown of each result and a cut says
+    "shown N of M characters". C-13 (``workspace_offload``): a result over
+    2,000 lines or 50 KB is saved too, read by numbered lines and searched.
     """
+    from src.engine import harness_flags
     from src.engine.tool_output_clamp import ToolOutputClampMiddleware
 
+    honest = harness_flags.harness_flag("honest_result_pointers", agent_config)
+    workspace = harness_flags.harness_flag("workspace_offload", agent_config)
     if not memory_policy.env_bool("APP_TOOL_RESULT_STORE", True):
-        return ToolOutputClampMiddleware()
+        return ToolOutputClampMiddleware(honest=honest, workspace=workspace)
     from src.engine.tool_result_store import ToolResultContext
 
     def chars(name: str, default: int) -> int:
@@ -929,6 +964,8 @@ def _tool_output_clamp():
             "APP_TOOL_RESULT_PREVIEW_CHARS", agent_runtime.TOOL_RESULT_PREVIEW_CHARS
         ),
         result_context=ToolResultContext(_app_tool_result_store()),
+        honest=honest,
+        workspace=workspace,
     )
 
 
@@ -952,6 +989,7 @@ def _with_member_guards(middleware: list, agent_config: dict, agent_llm, tools: 
         ToolRetryMiddleware,
     )
 
+    from src.engine import harness_flags as _harness_flags  # C-19
     from src.engine.tool_call_circuit_breaker import ToolCallCircuitBreakerMiddleware
     from src.llm_models.model_tiers import (
         agent_model_name,
@@ -991,10 +1029,61 @@ def _with_member_guards(middleware: list, agent_config: dict, agent_llm, tools: 
         guards.append(ToolRetryMiddleware(**retry))
     elif retry_tools:
         guards.append(ToolRetryMiddleware(**retry, tools=retry_tools))
-    guards.append(_tool_output_clamp())
+    clamp = _tool_output_clamp(agent_config)
+    guards.append(clamp)
+    from src.engine import harness_flags
+
+    if harness_flags.harness_flag("workspace_offload", agent_config):
+        # C-13: the same cap for a tool error written outside the clamp (the
+        # error-message middleware), just outside it.
+        from src.engine.tool_output_clamp import ToolErrorCapMiddleware
+
+        guards.insert(
+            0,
+            ToolErrorCapMiddleware(
+                max_chars=clamp._max_chars,
+                preview_chars=clamp._preview_chars,
+                result_context=clamp._context,
+                honest=clamp._honest,
+                workspace=True,
+            ),
+        )
+
+    if harness_flags.harness_flag("batched_context_clearing", agent_config):
+        # C-135: old tool results cleared from the request in one large
+        # batch, only when it pays for the cache rewrite; never in a short
+        # run, never without a handle (agentbuilder-be _build_middleware). The
+        # app had no clearing before.
+        from src.engine.context_clearing import BatchedClearingMiddleware
+
+        guards.append(
+            BatchedClearingMiddleware(
+                result_context=clamp._context,
+                agent_name=str(agent_config.get("agent_name") or "")
+                .lower()
+                .replace(" ", "_")
+                .replace("-", "_")
+                or None,
+            )
+        )
+    if harness_flags.harness_flag("honest_result_pointers", agent_config):
+        # C-167: the results of one model step share one character budget;
+        # what does not fit arrives as head, tail and the stored handle
+        # (agentbuilder-be AgentBuilder._build_middleware).
+        from src.engine.result_pointers import StepResultBudgetMiddleware
+
+        guards.append(
+            StepResultBudgetMiddleware(
+                result_context=getattr(clamp, "_context", None),
+                min_budget_chars=getattr(clamp, "_max_chars", 0),
+            )
+        )
     out: list = [
         ToolCallCircuitBreakerMiddleware(
-            max_consecutive_failures=agent_runtime.CIRCUIT_BREAKER_IDENTICAL_FAILURES
+            max_consecutive_failures=agent_runtime.CIRCUIT_BREAKER_IDENTICAL_FAILURES,
+            # C-19 (harness flag repeat_stopper_retry): "try a different
+            # approach"; a second firing turns the tools off for one answer.
+            retry_wording=_harness_flags.harness_flag("repeat_stopper_retry", agent_config),
         )
     ]
     placed = False
@@ -1023,6 +1112,7 @@ def _context_guard(agent_config: dict, model_name: str | None, middleware: list)
     if not memory_policy.env_bool("APP_CONTEXT_GUARD", True):
         return None
     try:
+        from src.engine import harness_flags
         from src.engine.context_guard import ContextGuardMiddleware
         from src.engine.tool_output_clamp import ToolOutputClampMiddleware
 
@@ -1039,6 +1129,9 @@ def _context_guard(agent_config: dict, model_name: str | None, middleware: list)
             result_context=result_context,
             # create_agent names this agent's replies with it (load_agent).
             agent_name=agent_config["agent_name"].lower().replace(" ", "_").replace("-", "_"),
+            # C-14 (harness flag checkpoint_compaction): compact at 85 %, keep
+            # ~15k recent tokens, write an updated checkpoint.
+            checkpoint=harness_flags.harness_flag("checkpoint_compaction", agent_config),
         )
     except Exception as exc:  # noqa: BLE001 - an agent without the guard runs as before
         logger.warning("[CONTEXT_GUARD] not attached (%s)", type(exc).__name__)
@@ -1057,7 +1150,22 @@ def _run_id(session_id: str, agent_config: dict) -> str:
     return str(uuid5(NAMESPACE_URL, f"{app_redis_keys.thread_id(session_id)}:{agent}"))
 
 
-def _tool_retrieval(tools: list, lenient: list, prompt: str | None):
+def _claude_prompt_cache_on() -> bool:
+    """C-136: whether the Claude client writes cache breakpoints
+    (FOUNDRY_ANTHROPIC_CACHE, on unless switched off). Off, a parallel
+    hand-off has no cache write to wait for, so no first-token wait.
+    Unreadable: on, the platform's rule."""
+    try:
+        from src.llm_models.foundry_anthropic import _CACHE_ENV_FLAG, _env_enabled
+
+        return _env_enabled(_CACHE_ENV_FLAG)
+    except Exception:  # noqa: BLE001 - the platform's rule
+        return True
+
+
+def _tool_retrieval(
+    tools: list, lenient: list, prompt: str | None, also_allowed=None, frozen: bool = False
+):
     """Tool retrieval for one agent (SA-4; src/engine/tool_retrieval.py), or
     None. Attached from ``APP_TOOL_RETRIEVAL_MIN_TOOLS`` (12) MCP tools on.
     Candidates are the agent's MCP tools only: a tool the app adds itself
@@ -1089,6 +1197,8 @@ def _tool_retrieval(tools: list, lenient: list, prompt: str | None):
             top_k=tool_retrieval.setting_int(
                 tool_retrieval.TOP_K_ENV, tool_retrieval.DEFAULT_TOP_K
             ),
+            also_allowed=also_allowed,  # C-160
+            **({"frozen": True} if frozen else {}),  # C-22
         )
     except Exception as exc:  # noqa: BLE001 - every tool, as without retrieval
         logger.warning("[TOKEN_OPT] tool retrieval not attached (%s)", type(exc).__name__)
@@ -1450,6 +1560,40 @@ async def _run_scheduled_workflow_via_engines(
     return ticket_id
 
 
+#: ITMLEDSI-9263 (turn_spend_block): the markers of a turn the supervisor
+#: ended at a limit, and the limit each names in Run History.
+_TURN_LIMIT_MARKERS = (
+    (turn_spend.METADATA_KEY_SPEND_LIMIT, "the token limit for one turn"),
+    (supervisor_planning_module.METADATA_KEY_RUN_LIMIT, "the model-call limit for one turn"),
+)
+
+
+def _turn_limit_stop(messages: list) -> str | None:
+    """The limit that ended this turn, from the supervisor's marker on the
+    last message (never from the answer's text); None when no limit ended
+    it. ITMLEDSI-9263 issue #4: the model-call limit's marker is read
+    whatever harness flag ``turn_spend_block`` says (a 75-call stop is not a
+    finished run); the token block's marker only with the flag on, the only
+    time the block exists."""
+    if not messages:
+        return None
+    spend_on = harness_flags.supervisor_flag(turn_spend.FLAG)
+    marks = getattr(messages[-1], "additional_kwargs", None) or {}
+    for key, limit in _TURN_LIMIT_MARKERS:
+        if key == turn_spend.METADATA_KEY_SPEND_LIMIT and not spend_on:
+            continue
+        if marks.get(key):
+            return limit
+    return None
+
+
+def _limit_stop_error(limit: str) -> str:
+    return (
+        f"The run stopped at {limit} before the work was finished. "
+        "The partial answer is kept with this run."
+    )
+
+
 async def _run_scheduled_workflow_in_app(
     title: str, task: str | None, scheduled_for: str
 ) -> str:
@@ -1481,7 +1625,7 @@ async def _run_scheduled_workflow_in_app(
                     f"Not run: {', '.join(needs_sign_in)} need a sign-in and {exc}"
                 ) from exc
         event_id = await asyncio.to_thread(_open_run_event, run_id, title)
-        await template_builder_sse(
+        limit_stop = await template_builder_sse(
             event_id=event_id,
             user_id=SCHEDULE_USER_ID,
             query=task or title,
@@ -1493,7 +1637,17 @@ async def _run_scheduled_workflow_in_app(
         logger.exception("Scheduled run %s failed", run_id)
         await _workflow_redis.update_status(run_id, "FAILED", error=str(exc))
         return run_id
-    if status == "COMPLETED":
+    if status == "COMPLETED" and limit_stop:
+        # ITMLEDSI-9263 (turn_spend_block): a slot the supervisor stopped at
+        # a turn limit did not finish its work: FAILED, its answer kept.
+        await _workflow_redis.update_status(
+            run_id,
+            "FAILED",
+            result=outcome,
+            error=_limit_stop_error(limit_stop),
+            progress=progress,
+        )
+    elif status == "COMPLETED":
         await _workflow_redis.update_status(
             run_id, status, result=outcome, progress=progress
         )
@@ -1750,7 +1904,12 @@ def _tool_list_cache_key(connection: Any) -> str | None:
     material = {
         "url": str(connection.get("url")),
         "transport": str(connection.get("transport") or ""),
-        "headers": {str(k): str(v) for k, v in (connection.get("headers") or {}).items()},
+        # The identity token rotates every ~25 min; it does not change the answer.
+        "headers": {
+            str(k): str(v)
+            for k, v in (connection.get("headers") or {}).items()
+            if str(k).lower() != "x-agentos-user-token"
+        },
     }
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -2001,8 +2160,13 @@ class AgentBuilder:
         response_format: str | None = None,
         skills_section: str = "",
         planning: bool = True,
+        protocol_v3: bool = False,
+        plain_format: str | None = None,
     ) -> str:
         """Compose ReAct prompt exactly like original.
+
+        ``protocol_v3`` (C-30, harness flag core_protocol_v3): the contract
+        layout uses core protocol v3 (the legacy layout has no protocol).
 
         With ``guardrail_policy`` (and GUARDRAIL_LAYOUT_V2 on) the guardrail
         contract layout is returned instead; see src/engine/guardrail_layout.py.
@@ -2013,6 +2177,9 @@ class AgentBuilder:
         ``planning=False``: the agent's todo list is off
         (``additional_conf.todos == "off"``); the contract layout's core
         protocol then has no planning section (the legacy layout has none).
+        ``plain_format`` (C-12, harness flag ``plain_text_reply``): the short
+        reply text of an agent that answers in plain text; it replaces the
+        format block, ``response_format`` included (see load_agent).
         """
 
         RESPONSE_FORMAT_INSTRUCTIONS = """
@@ -2098,12 +2265,16 @@ class AgentBuilder:
             or "dev ops" in normalized_agent_type
         )
 
-        format_block = (response_format or RESPONSE_FORMAT_INSTRUCTIONS).strip()
+        format_block = (plain_format or response_format or RESPONSE_FORMAT_INSTRUCTIONS).strip()
         # --- guardrail contract (guardrail-v1) ---------------------------
         if guardrail_policy is not None and guardrail_layout.layout_v2_enabled():
             addenda = [tool_section, format_block, skills_section]
             if include_deployment_protocol:
                 addenda.append(DEPLOYMENT_INSTRUCTIONS.strip())
+            if protocol_v3:
+                return guardrail_layout.compose(
+                    guardrail_policy, system_prompt, addenda, planning=planning, protocol_v3=True
+                )
             if not planning:
                 return guardrail_layout.compose(
                     guardrail_policy, system_prompt, addenda, planning=False
@@ -2330,6 +2501,8 @@ class AgentBuilder:
         response_format: str | None = None,
         extra_tools: list | None = None,
         extra_prompt: str = "",
+        ask_user: str | None = None,
+        member: bool = False,
     ):
         """Load a single agent from configuration exactly like original.
 
@@ -2338,28 +2511,89 @@ class AgentBuilder:
         the lone agent's format block (see _compose_react_prompt).
         ``extra_tools`` / ``extra_prompt``: turn tools set by the chat turn
         (a lone agent's recall_memory) and their trusted prompt add-on.
+        ``ask_user``: C-21, who can answer the agent's ask_user (``chat`` /
+        ``unattended``, agent_ask); None (a member): no ask_user.
+        ``member``: the agent runs in the app's workflow (the platform's
+        ``_workflow_member``). Derived done checks never run, member or
+        not (done_checks.run_config, ITMLEDSI-9261 follow-up T1).
         """
         try:
             # Exported skills (item 9): index in the prompt, instructions
             # through load_skill, their tools attached leniently.
             skills = exported_skills(agent_config)
-            skills_section = skills_prompt_section(skills)
+            # C-159 / C-160 (harness flag agent_tasks): the agent's declared
+            # tasks, an index in the prompt and load_task, as on the platform.
+            tasks = (
+                agent_tasks.parse_tasks(agent_config.get("additional_conf"))
+                if harness_flags.harness_flag(agent_tasks.FLAG, agent_config)
+                else []
+            )
+            skills_section = "\n\n".join(
+                s for s in (skills_prompt_section(skills), agent_tasks.tasks_prompt_section(tasks)) if s
+            )
             # Plan ITMLEDSI-8949 B2: the agent's own todo-list switch, as on
             # the platform (AgentBuilder.todos_enabled).
             todos_on = _agent_todos_enabled(agent_config)
+            # C-134(a) (harness flag member_brief_only): a member of a
+            # several-agent workflow answers the supervisor in plain text.
+            brief_member = bool(member) and harness_flags.supervisor_flag("member_brief_only")
+            # C-12 (harness flag plain_text_reply): the agent answers in plain
+            # text unless it relies on a visual key (its saved tools and its
+            # skills' tools in view); the turn reads the same value off it.
+            plain_reply = plain_text_reply.plain_text_reply_on(
+                agent_config,
+                # A lone agent carries the workflow objective as an addendum.
+                system_prompt="\n".join(
+                    [agent_config.get("system_prompt") or "", *(extra_addenda or [])]
+                ),
+                tool_names=[
+                    *(agent_config.get("tools_names") or []),
+                    *skill_tool_names(skills),
+                ],
+                member=brief_member,
+            )
+            visual_reply = (agent_config.get("additional_conf") or {}).get(
+                "visualization"
+            ) is not False
+            plain_format = (
+                plain_text_reply.reply_prompt(
+                    visualization=visual_reply, planning=todos_on, member=brief_member
+                )
+                if plain_reply
+                else None
+            )
+            composed_prompt, helper_composed = "", None  # C-20
             # --- guardrail contract (guardrail-v1) -----------------------
             contract_layout = guardrail_layout.layout_v2_enabled()
             untrusted_items: list[tuple[str, str]] = []
+            # C-32 (harness flag stable_system_prompt): the objective as
+            # composed (moved last before the agent is built) and the session
+            # ids, sent as a platform message instead. None / "": flag off.
+            layout_objective: str | None = None
+            session_context = ""
             if contract_layout:
+                objective_text = agent_config["system_prompt"]
+                guidelines = agent_config.get("additional_prompt", "") or ""
+                # C-33 (harness flag fence_outside_only): the business
+                # guidelines are the builder's own text, so instructions: a
+                # part of the objective, not fenced data.
+                if guidelines.strip() and harness_flags.harness_flag(
+                    "fence_outside_only", agent_config
+                ):
+                    section = "---\n## BUSINESS GUIDELINES\n" + guidelines.strip()
+                    objective_text = (
+                        f"{objective_text.rstrip()}\n\n{section}"
+                        if (objective_text or "").strip()
+                        else section
+                    )
+                    guidelines = ""
                 untrusted_items = [
-                    (
-                        "business guidelines (marketplace prompt)",
-                        agent_config.get("additional_prompt", "") or "",
-                    ),
+                    ("business guidelines (marketplace prompt)", guidelines),
                     ("additional context", additional_prompt or ""),
                 ]
-                system_prompt = self._compose_react_prompt(
-                    system_prompt=agent_config["system_prompt"],
+                v3_on = harness_flags.harness_flag("core_protocol_v3", agent_config)
+                contract_kwargs = dict(
+                    system_prompt=objective_text,
                     guardrails=None,
                     tool_config=agent_config.get("tool_configuration", {}),
                     agent_type=agent_config.get("agent_type"),
@@ -2368,13 +2602,39 @@ class AgentBuilder:
                     ),
                     response_format=response_format,
                     skills_section=skills_section,
+                    **({"protocol_v3": True} if v3_on else {}),
+                )
+                if plain_reply:
+                    contract_kwargs["plain_format"] = plain_format
+                system_prompt = self._compose_react_prompt(
+                    **contract_kwargs,
                     **({} if todos_on else {"planning": False}),
                 )
-                for addendum in [
-                    *(extra_addenda or []),
+                composed_prompt = system_prompt
+                # C-20: the helper has no todo list: its prompt has no
+                # planning section (the platform does the same).
+                if todos_on and (
+                    harness_flags.harness_flag(delegate.FLAG, agent_config)
+                    or task_steps.enabled(tasks, agent_config)
+                ):
+                    helper_kwargs = dict(contract_kwargs)
+                    if plain_reply:
+                        # C-12: no todo list, so no timing sentence either.
+                        helper_kwargs["plain_format"] = plain_text_reply.reply_prompt(
+                            visualization=visual_reply, planning=False
+                        )
+                    helper_composed = self._compose_react_prompt(
+                        **helper_kwargs, planning=False
+                    )
+                session_ids = (
                     f"## Use the following session id\n{session_id}\n"
-                    f"## Use the following run id\n{_run_id(session_id, agent_config)}",
-                ]:
+                    f"## Use the following run id\n{_run_id(session_id, agent_config)}"
+                )
+                if harness_flags.harness_flag("stable_system_prompt", agent_config):
+                    layout_objective = objective_text
+                    session_context = session_ids
+                    session_ids = ""
+                for addendum in [*(extra_addenda or []), session_ids]:
                     system_prompt = guardrail_layout.insert_before_reminder(
                         system_prompt, addendum
                     )
@@ -2391,6 +2651,7 @@ class AgentBuilder:
                     additional_guardrails=agent_config.get("additional_guardrails", ""),
                     response_format=response_format,
                     skills_section=skills_section,
+                    **({"plain_format": plain_format} if plain_reply else {}),
                 )
 
                 # Add session and run IDs
@@ -2403,6 +2664,25 @@ class AgentBuilder:
             )
             if skills:
                 tools.append(make_load_skill_tool(skills))
+            task_tools = agent_tasks.resolve_task_tools(tasks, tools) if tasks else {}
+            if tasks:
+                tools.append(
+                    agent_tasks.make_load_task_tool(
+                        tasks,
+                        task_tools,
+                        checks_on=harness_flags.harness_flag("done_check_gate", agent_config),
+                    )
+                )
+            # C-160: a loaded task's tools are offered whatever retrieval picked.
+            # C-161: a task step's own tools too (its run's scope).
+            chosen_task_tools = (
+                (
+                    lambda messages: agent_tasks.tools_for_chosen(messages, tasks, task_tools)
+                    | delegate.step_tools()
+                )
+                if tasks
+                else None
+            )
 
             # HTML artifacts: the four tools + prompt add-on, only with a
             # scope from the turn (feature + workflow toggle on). Added before
@@ -2444,25 +2724,93 @@ class AgentBuilder:
                 TodoListMiddleware,
             )
 
+            from src.engine import final_step  # C-166 / C-19
             from src.engine.repeated_tool_failure import RepeatedToolFailureMiddleware
             from src.engine.run_to_completion import RunToCompletionMiddleware
             from src.engine.tool_configuration import ToolConfigurationMiddleware
 
             # An agent with additional_conf.todos == "off" gets no todo list
             # (run-to-completion stays: the platform keeps it for every agent).
+            notes_as_tool_results = harness_flags.harness_flag(
+                "notes_as_tool_results", agent_config
+            )
+            # C-16 / C-165 / C-175 (harness flags): the done-check gate,
+            # before run-to-completion so its after_model runs after the todo
+            # gate's (at most one note per reply).
+            done_check_list = done_checks.build_checks(
+                gate=harness_flags.harness_flag("done_check_gate", agent_config),
+                numbers=harness_flags.harness_flag("number_check", agent_config),
+                grounded=harness_flags.harness_flag("grounded_answer_check", agent_config),
+                config=done_checks.run_config(agent_config.get("additional_conf"), member=member),
+            )
+            # A task's done checks are builder checks: done_check_gate as well.
+            task_checks = (
+                agent_tasks.task_done_checks(tasks)
+                if harness_flags.harness_flag("done_check_gate", agent_config)
+                else {}
+            )
+            # C-161 (harness flag task_steps): in a turn that ran steps, each
+            # task that ran has a result or a stated reason, and the answer
+            # gets one part per task, as on the platform.
+            steps_on = task_steps.enabled(tasks, agent_config)
+            if steps_on:
+                task_checks = task_steps.gate_checks(task_checks)
             middleware = [
-                *([TodoListMiddleware()] if todos_on else []),
-                RunToCompletionMiddleware(run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT),
+                *([_agent_todo_middleware(agent_config)] if todos_on else []),
+                *(
+                    [done_checks.DoneCheckMiddleware(
+                        done_check_list,
+                        tool_names=[getattr(t, "name", None) for t in tools],
+                        task_checks=task_checks,
+                        chosen_tasks=(
+                            (lambda messages: task_steps.chosen(messages, tasks))
+                            if steps_on
+                            else (lambda messages: agent_tasks.chosen_tasks(messages, tasks))
+                            if task_checks
+                            else None
+                        ),
+                        run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT,
+                    )]
+                    if done_check_list or task_checks
+                    else []
+                ),
+                # C-17 (harness flag): nudges, the wrap-up and re-asks reach
+                # the model as tool results, not as user-role messages.
+                RunToCompletionMiddleware(run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT,
+                                          notes_as_tool_results=notes_as_tool_results,
+                                          # C-23 (harness flag): no "mark it
+                                          # completed" way out of the nudge.
+                                          no_escape_line=harness_flags.harness_flag(
+                                              "nudge_no_escape_line", agent_config
+                                          )),
                 # A cut-off or invalid tool call goes back to the model (item
                 # 16). after_model hooks run last-first: after the call limit
                 # has counted the call, before run-to-completion reads the
                 # reply as a final answer.
-                ToolCallReaskMiddleware(),
-                ModelCallLimitMiddleware(
-                    run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT, exit_behavior="end"
+                # C-10: its before_model also settles an invalid call nothing
+                # answers (platform_notes.settle_invalid_calls).
+                ToolCallReaskMiddleware(notes_as_tool_results=notes_as_tool_results),
+                # C-166 / C-19 (harness flags forced_final_step,
+                # repeat_stopper_retry): the last allowed call (or the one
+                # after a repeat stopper's second firing) runs with
+                # tool_choice none and its reply ends the run; both off:
+                # langchain's limit, as today.
+                final_step.call_limit_middleware(
+                    run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT,
+                    limit_on=harness_flags.harness_flag(final_step.FLAG, agent_config),
+                    repeat_on=harness_flags.harness_flag(
+                        final_step.RETRY_FLAG, agent_config
+                    ),
+                    notes_as_tool_results=notes_as_tool_results,
                 ),
                 RepeatedToolFailureMiddleware(),
             ]
+            if isinstance(middleware[-2], final_step.FinalStepCallLimitMiddleware):
+                # C-166 / C-19 on: the limit's after_model must run first
+                # (after_model hooks run last-first), so a forced answer ends
+                # the run before a "STOP calling" note can follow it. The
+                # platform's stack has the same order. Both flags off: as today.
+                middleware[-2], middleware[-1] = middleware[-1], middleware[-2]
             # Honour the model the builder picked for THIS agent. Sharing one
             # env-derived LLM across every agent silently ignored that choice.
             # Its copy names this agent to the ROK AI Gateway (x-rok-agent-*).
@@ -2518,30 +2866,183 @@ class AgentBuilder:
                 middleware.append(
                     guardrail_layout.UntrustedContextMiddleware(untrusted_items)
                 )
+            if session_context:
+                # C-32: the session ids, out of the system prompt; outermost,
+                # so every model-call wrapper sees the request the model gets.
+                middleware.insert(0, guardrail_layout.SessionContextMiddleware(session_context))
             # SA-4: per model call and innermost, so they shape only what the
             # model is offered: this question's tools, and schemas without
             # the params the injector fills. Registered tools stay whole.
+            # C-22 (harness flag frozen_tool_set): one tool set per turn (a
+            # loaded task's tools still join), offered in name order.
+            frozen_tools = harness_flags.harness_flag("frozen_tool_set", agent_config)
             retrieval = _tool_retrieval(
-                tools, [*skill_tool_names(skills), *KG_TOOL_NAMES], agent_config.get("system_prompt")
+                tools,
+                [*skill_tool_names(skills), *KG_TOOL_NAMES],
+                agent_config.get("system_prompt"),
+                also_allowed=chosen_task_tools,
+                frozen=frozen_tools,
             )
             if retrieval is not None:
                 middleware.append(retrieval)
+            described_hidden = None
             if stored_tool_config and memory_policy.env_bool("APP_HIDE_INJECTED_PARAMS", True):
-                from src.engine.tool_schema_hiding import HideInjectedParamsMiddleware
+                from src.engine.tool_schema_hiding import HideInjectedParamsMiddleware, hidden_params
 
                 middleware.append(HideInjectedParamsMiddleware(injector))
+                described_hidden = lambda t, _injector=injector: hidden_params(_injector, t)  # noqa: E731
+            if frozen_tools:
+                from src.engine import tool_retrieval as frozen_retrieval
 
+                if retrieval is not None:
+                    # Outermost: a left-out tool's first call gets its description
+                    # (without the params the injector fills, as the model is offered).
+                    middleware.insert(
+                        0,
+                        frozen_retrieval.HiddenToolCallMiddleware(
+                            retrieval, hidden_params=described_hidden
+                        ),
+                    )
+                middleware.append(frozen_retrieval.SortedToolsMiddleware())
+
+            graph_name = (
+                agent_config["agent_name"].lower().replace(" ", "_").replace("-", "_")
+            )
+            delegate_on = harness_flags.harness_flag(delegate.FLAG, agent_config)
+            if delegate_on or steps_on:
+                # C-20: a helper on this agent's own tools and middleware (the
+                # same instances: same rules, same stored results), depth 1,
+                # as on the platform. Never the tools that reach the user.
+                # C-161 runs each task step on it, scoped to the task's tools.
+                user_facing = {t.name for t in artifact_tools or []}
+                helper_prompt = delegate.without_sections(
+                    delegate.rebase_prompt(
+                        system_prompt,
+                        composed_prompt,
+                        helper_composed,
+                        guardrail_layout.REMINDERS,
+                    ),
+                    [artifacts_rt.prompt_addon() if artifact_tools else None],
+                )
+                helper = create_agent(
+                    model=agent_llm,
+                    tools=[
+                        *platform_notes.without_reserved_tools(
+                            [t for t in tools if t.name not in user_facing]
+                        ),
+                        delegate.make_report_tool(),
+                    ],
+                    system_prompt=guardrail_layout.objective_last(
+                        guardrail_layout.insert_before_reminder(
+                            helper_prompt, delegate.HELPER_SECTION
+                        )
+                        if contract_layout
+                        else f"{helper_prompt}\n\n{delegate.HELPER_SECTION}",
+                        layout_objective,
+                    ),
+                    # Re-review R17: with notes as tool results, a reply made
+                    # with no tools bound is marked for every note sender.
+                    middleware=_with_spend_count(
+                        platform_notes.with_no_tools_mark(delegate.helper_middleware(middleware))
+                        if notes_as_tool_results
+                        else delegate.helper_middleware(middleware),
+                        member,
+                        helper=True,
+                    ),
+                    name=f"{graph_name}_helper",
+                )
+            if steps_on:
+                tools = [
+                    *tools,
+                    task_steps.make_run_tasks_tool(
+                        helper,
+                        tasks,
+                        task_tools,
+                        agent_run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT,
+                        agent_name=agent_config.get("agent_name"),
+                    ),
+                ]
+                system_prompt = (
+                    guardrail_layout.insert_before_reminder(
+                        system_prompt, task_steps.TASK_STEPS_SECTION
+                    )
+                    if contract_layout
+                    else f"{system_prompt}\n\n{task_steps.TASK_STEPS_SECTION}"
+                )
+            if delegate_on:
+                tools = [
+                    *tools,
+                    delegate.make_delegate_tool(
+                        helper,
+                        agent_run_limit=agent_runtime.AGENT_MODEL_CALL_LIMIT,
+                        agent_name=agent_config.get("agent_name"),
+                    ),
+                ]
+                system_prompt = (
+                    guardrail_layout.insert_before_reminder(
+                        system_prompt, delegate.DELEGATE_SECTION
+                    )
+                    if contract_layout
+                    else f"{system_prompt}\n\n{delegate.DELEGATE_SECTION}"
+                )
+            if delegate_on or steps_on:
+                # The helpers' model calls and tokens count against this run.
+                middleware.append(delegate.DelegateMiddleware())
+            # C-21 (harness flag agent_ask_user): ask_user for the lone agent,
+            # as on the platform; never a member or a helper.
+            if ask_user:
+                system_prompt = agent_ask.bind(
+                    agent_config,
+                    tools,
+                    middleware,
+                    system_prompt,
+                    lambda p, section: guardrail_layout.insert_before_reminder(p, section)
+                    if contract_layout
+                    else f"{p}\n\n{section}",
+                    mode=ask_user,
+                )
+            # C-45 (harness flag member_typed_report): a workflow member's
+            # question to its supervisor (D-9, agent_ask.MEMBER_MODE_BOUND);
+            # member is True only in a several-agent workflow.
+            system_prompt = agent_ask.bind_member(
+                tools,
+                middleware,
+                system_prompt,
+                lambda p, section: guardrail_layout.insert_before_reminder(p, section)
+                if contract_layout
+                else f"{p}\n\n{section}",
+                member=bool(member),
+            )
+
+            # C-32: the builder's objective last (a no-op with the flag off).
+            system_prompt = guardrail_layout.objective_last(system_prompt, layout_objective)
             # Create agent
             agent = create_agent(
                 model=agent_llm,
-                tools=tools,
+                # C-17: the platform note's tool name is reserved.
+                tools=platform_notes.without_reserved_tools(tools),
                 system_prompt=system_prompt,
-                middleware=middleware,
-                name=agent_config["agent_name"]
-                .lower()
-                .replace(" ", "_")
-                .replace("-", "_"),
+                # Re-review R17: with notes as tool results, a reply made with
+                # no tools bound is marked for every note sender (last, so it
+                # sees the tools the call is really made with).
+                # C-45: the tool collector wraps tool calls only, so its place
+                # among the model-call wrappers changes nothing.
+                middleware=_with_spend_count(
+                    _with_tool_collector(
+                        platform_notes.with_no_tools_mark(middleware)
+                        if notes_as_tool_results
+                        else middleware,
+                        member,
+                    ),
+                    member,
+                ),
+                name=graph_name,
             )
+            # C-12: the turn builds the response object from plain text.
+            agent.aos_plain_text_reply = plain_reply
+            # C-136: tools picked per model call differ between parallel
+            # hand-offs, so a hand-off has no shared prefix to wait for.
+            agent.per_call_tools = retrieval is not None
             # Never log the composed prompt: it can carry sensitive content.
             return agent
 
@@ -2684,10 +3185,10 @@ class ExternalSessionRequest(BaseModel):
     app_token: str | None = None
     # Free-text label for the calling system, kept on the session for logs.
     client_name: str | None = None
-    # AgentOS email of the person the caller acts for. Given, the session is
-    # that user's - checked on the platform like a launch, with their own MCP
-    # credential, so on-behalf-of MCP servers run as them. Omitted, the
-    # session is the shared external-integration account.
+    # No longer accepted: naming a user by email let anyone holding the app
+    # token act as anyone. Kept only to refuse it with a pointer to
+    # POST /sessions/token, where Microsoft or the user's own AgentOS sign-in
+    # vouches for the user.
     user: str | None = None
 
 
@@ -3822,7 +4323,10 @@ def _external_api_catalogue() -> dict[str, Any]:
     return {
         "auth": {
             "header": "Authorization: Bearer <access_token>",
-            "note": "Every endpoint below takes the session token from POST /sessions.",
+            "note": (
+                "Every endpoint below takes the session token from POST /sessions "
+                "or POST /sessions/token."
+            ),
         },
         "base_hint": (
             "Paths are relative to this app's base URL -- the same one you "
@@ -3895,15 +4399,33 @@ def _provision_external_session_user() -> int:
 #: lasts what ``create_access_token`` gives one by default.
 _USER_SESSION_TTL_SECONDS = 86400
 
+#: The grants POST /sessions/token takes: OAuth 2.0 Token Exchange (RFC 8693)
+#: for a Microsoft token, and the authorization code a sign-in redirect brought
+#: back (RFC 6749 + PKCE, RFC 7636).
+_TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"
+_AUTHORIZATION_CODE_GRANT = "authorization_code"
+_ISSUED_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
+#: subject_token_type values accepted: an Entra access token is both.
+_SUBJECT_TOKEN_TYPES = {
+    "urn:ietf:params:oauth:token-type:access_token",
+    "urn:ietf:params:oauth:token-type:jwt",
+}
 
-async def _platform_user_session(app_token: str, email: str) -> dict[str, Any]:
-    """The platform's session for ``email`` on this app, for the app's API token.
 
-    The platform checks the token against the workflow's current deployment,
-    finds the user, and runs the same access check as a launch (the
-    workflow's Entra groups and every agent and datasource under it). Its
-    answer is the launch's MCP credential for that user, with the user's
-    company sign-in attached so on-behalf-of MCP servers act as them.
+async def _platform_user_session(
+    app_token: str, path: str, fields: dict[str, str]
+) -> dict[str, Any]:
+    """The platform's session for a user, for the app's API token.
+
+    ``path`` is the platform's token exchange (``fields``: the Microsoft
+    token) or its code exchange (``fields``: the sign-in code, its PKCE
+    verifier and redirect URL). Either way the platform checks the API token
+    against the workflow's current deployment, finds the user - the one the
+    Microsoft token names, or the one who approved the sign-in - and runs the
+    same access check as a launch (the workflow's Entra groups and every
+    agent and datasource under it). Its answer is the launch's MCP credential
+    for that user, with the user's company sign-in attached so on-behalf-of
+    MCP servers act as them.
     """
     base = _pinned_platform_base()
     if not base:
@@ -3916,14 +4438,14 @@ async def _platform_user_session(app_token: str, email: str) -> dict[str, Any]:
         )
     try:
         async with httpx.AsyncClient(
-            timeout=15.0, verify=_platform_verify_ssl(), follow_redirects=False
+            timeout=20.0, verify=_platform_verify_ssl(), follow_redirects=False
         ) as client:
             response = await client.post(
-                f"{base}{_USER_SESSION_PATH}",
+                f"{base}{path}",
                 headers={"X-App-Token": app_token},
                 json={
                     "template_id": APP_CONFIG["metadata"]["original_template_id"],
-                    "user": email,
+                    **fields,
                 },
             )
     except httpx.HTTPError as exc:
@@ -3942,7 +4464,7 @@ async def _platform_user_session(app_token: str, email: str) -> dict[str, Any]:
         )
     if response.status_code != 200:
         logger.warning(
-            "Platform user-session answered %s: %s",
+            "Platform user-session request answered %s: %s",
             response.status_code,
             response.text[:200],
         )
@@ -3957,10 +4479,28 @@ async def _platform_user_session(app_token: str, email: str) -> dict[str, Any]:
     return data
 
 
-async def _open_user_session(
-    request: Request, app_token: str, email: str, client_name: str
+async def _platform_token_exchange(app_token: str, subject_token: str) -> dict[str, Any]:
+    """The platform's session for the user ``subject_token`` (a Microsoft token) names."""
+    return await _platform_user_session(
+        app_token, _TOKEN_EXCHANGE_PATH, {"subject_token": subject_token}
+    )
+
+
+async def _platform_code_exchange(
+    app_token: str, code: str, code_verifier: str, redirect_uri: str
 ) -> dict[str, Any]:
-    """POST /sessions with ``user``: a session that IS that AgentOS user.
+    """The platform's session for the user who approved the sign-in ``code`` came from."""
+    return await _platform_user_session(
+        app_token,
+        _CODE_EXCHANGE_PATH,
+        {"code": code, "code_verifier": code_verifier, "redirect_uri": redirect_uri},
+    )
+
+
+async def _open_user_session(
+    request: Request, data: dict[str, Any], client_name: str
+) -> dict[str, Any]:
+    """A session that IS the user the platform answered for (POST /sessions/token).
 
     Built from the platform's answer exactly like a launch's, so everything
     downstream treats it as one: the user's row in this app's database, the
@@ -3968,7 +4508,6 @@ async def _open_user_session(
     on every tool call, which is what lets on-behalf-of MCP servers act as
     the user.
     """
-    data = await _platform_user_session(app_token, email)
     launch = _standalone_launch_payload({"data": data})
     issued_at = int(time.time())
     logger.info(
@@ -3981,6 +4520,7 @@ async def _open_user_session(
     return {
         "status": "success",
         "access_token": launch["login_token"],
+        "issued_token_type": _ISSUED_TOKEN_TYPE,
         "token_type": "bearer",
         "expires_in": _USER_SESSION_TTL_SECONDS,
         "data": {
@@ -3992,9 +4532,10 @@ async def _open_user_session(
             "project_id": launch["project_id"],
             "template_id": launch["template_id"],
             "expires_at": issued_at + _USER_SESSION_TTL_SECONDS,
-            # False: the user has not signed in to AgentOS with their company
-            # account recently, so on-behalf-of MCP servers cannot act as them
-            # until they do.
+            # False: no company sign-in could be attached (Entra would not
+            # redeem the Microsoft token, or the user approved from a session
+            # without one and none is cached), so on-behalf-of MCP servers
+            # cannot act as them.
             "sso_available": bool(data.get("sso_seeded")),
         },
         "api": _external_api_catalogue(),
@@ -4005,7 +4546,7 @@ async def _open_user_session(
     "/api/v1/agent/builder/sessions",
     responses={
         401: {"description": "Invalid app token"},
-        403: {"description": "The named user may not run this app"},
+        400: {"description": "A user was named; use POST /sessions/token"},
         503: {"description": "External sessions unavailable or not enabled"},
     },
 )
@@ -4013,7 +4554,7 @@ async def _open_user_session(
     "/api/v1/sessions",
     responses={
         401: {"description": "Invalid app token"},
-        403: {"description": "The named user may not run this app"},
+        400: {"description": "A user was named; use POST /sessions/token"},
         503: {"description": "External sessions unavailable or not enabled"},
     },
 )
@@ -4021,7 +4562,7 @@ async def _open_user_session(
     "/sessions",
     responses={
         401: {"description": "Invalid app token"},
-        403: {"description": "The named user may not run this app"},
+        400: {"description": "A user was named; use POST /sessions/token"},
         503: {"description": "External sessions unavailable or not enabled"},
     },
 )
@@ -4038,12 +4579,9 @@ async def create_external_session(
     Renew with ``POST /api/v1/auth/refresh`` like any other session, subject
     to the same absolute lifetime.
 
-    Name a user (``{"user": "<their AgentOS email>"}``) to act as that person:
-    the platform must find them active and allowed to run this app - the same
-    check as a launch - and the session is then theirs, MCP tools included
-    (on-behalf-of servers run as them once they have signed in to AgentOS
-    with their company account). Without ``user`` the session is the shared
-    external-integration account.
+    The session is the shared external-integration account. To act as a
+    person, exchange their Microsoft token at ``POST /sessions/token``
+    instead; naming a user here (``user``) is refused.
 
     No cookie is set: the callers are servers, and a cookie on a
     machine-to-machine response would only ever be a foot-gun.
@@ -4065,9 +4603,19 @@ async def create_external_session(
         raise HTTPException(status_code=401, detail="Invalid app token")
 
     client_name = ((body.client_name if body else None) or "").strip()[:120]
-    named_user = ((body.user if body else None) or "").strip()
-    if named_user:
-        return await _open_user_session(request, presented, named_user, client_name)
+    if ((body.user if body else None) or "").strip():
+        # Anyone holding the app token could name anyone: the user must be
+        # vouched for by Microsoft, or sign in to AgentOS themselves, instead.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Sessions for a named user are opened at POST /sessions/token, "
+                "with the user's Microsoft token (grant_type="
+                f"{_TOKEN_EXCHANGE_GRANT}) or the code a sign-in at "
+                "GET /sessions/authorize brought back (grant_type="
+                f"{_AUTHORIZATION_CODE_GRANT}); 'user' is not accepted"
+            ),
+        )
 
     user_id = _provision_external_session_user()
     issued_at = int(time.time())
@@ -4111,6 +4659,205 @@ async def create_external_session(
         # does not forward.
         "api": _external_api_catalogue(),
     }
+
+
+def _oauth_error(status_code: int, error: str, description: str) -> JSONResponse:
+    """An OAuth 2.0 error answer (RFC 6749 section 5.2), never cached."""
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": error, "error_description": description},
+        headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+    )
+
+
+async def _token_request_fields(request: Request) -> dict[str, str]:
+    """The request's fields: form-encoded (the OAuth standard) or JSON."""
+    raw = await request.body()
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type:
+        try:
+            parsed = json.loads(raw or b"{}")
+        except ValueError:
+            return {}
+        if not isinstance(parsed, dict):
+            return {}
+        return {str(k): str(v) for k, v in parsed.items() if v is not None}
+    return dict(parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True))
+
+
+_TOKEN_ROUTE_RESPONSES = {
+    400: {"description": "Unsupported grant or a missing field"},
+    401: {"description": "Invalid app token, Microsoft token or code"},
+    403: {"description": "The user may not run this app"},
+    503: {"description": "External sessions unavailable or not enabled"},
+}
+
+
+@app.post("/api/v1/agent/builder/sessions/token", responses=_TOKEN_ROUTE_RESPONSES)
+@app.post("/api/v1/sessions/token", responses=_TOKEN_ROUTE_RESPONSES)
+@app.post("/sessions/token", responses=_TOKEN_ROUTE_RESPONSES)
+async def exchange_user_token(request: Request) -> Any:
+    """A session for one of your users, by OAuth 2.0. Two grants.
+
+    Users signed in with Microsoft - token exchange. Get, on-behalf-of the
+    signed-in user, an Entra token for ``api://<agentos-client-id>/access_as_user``
+    (your app must be pre-authorized on the AgentOS registration, or
+    admin-consented), then post, form-encoded or as JSON::
+
+        grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+        subject_token=<that Entra token>
+        subject_token_type=urn:ietf:params:oauth:token-type:access_token
+        client_secret=<this app's API token>   (or the X-App-Token header)
+        client_name=<optional label for logs>
+
+    Any other user - sign-in redirect. Send their browser to
+    ``GET /sessions/authorize`` (redirect URL registered when the workflow
+    was deployed); it comes back to that URL with ``code``. Then post::
+
+        grant_type=authorization_code
+        code=<the code>
+        redirect_uri=<the same redirect URL>
+        code_verifier=<your PKCE verifier>
+        client_secret=<this app's API token>   (or the X-App-Token header)
+
+    AgentOS finds the user - the one the Microsoft token names, or the one
+    who signed in and approved - and runs the same access check as a launch.
+    The answer's ``access_token`` is that user's session - send it as
+    ``Authorization: Bearer`` like any other - and on-behalf-of MCP servers
+    run as them. No cookie is set.
+    """
+    if not app_access_tokens_enabled():
+        return _oauth_error(
+            503,
+            "temporarily_unavailable",
+            "External sessions are not enabled for this deployment; redeploy it "
+            "from AgentOS to issue an API token",
+        )
+    fields = await _token_request_fields(request)
+    grant_type = fields.get("grant_type")
+    if grant_type == _TOKEN_EXCHANGE_GRANT:
+        subject_token = (fields.get("subject_token") or "").strip()
+        if not subject_token:
+            return _oauth_error(400, "invalid_request", "subject_token is required")
+        subject_type = (fields.get("subject_token_type") or "").strip()
+        if subject_type and subject_type not in _SUBJECT_TOKEN_TYPES:
+            return _oauth_error(
+                400,
+                "invalid_request",
+                "subject_token_type must be urn:ietf:params:oauth:token-type:access_token",
+            )
+    elif grant_type == _AUTHORIZATION_CODE_GRANT:
+        missing = [
+            name
+            for name in ("code", "redirect_uri", "code_verifier")
+            if not (fields.get(name) or "").strip()
+        ]
+        if missing:
+            return _oauth_error(
+                400, "invalid_request", f"{', '.join(missing)} required"
+            )
+    else:
+        return _oauth_error(
+            400,
+            "unsupported_grant_type",
+            f"grant_type must be {_TOKEN_EXCHANGE_GRANT} or {_AUTHORIZATION_CODE_GRANT}",
+        )
+    presented = (
+        request.headers.get(_APP_TOKEN_HEADER) or fields.get("client_secret") or ""
+    ).strip()
+    if not verify_app_access_token(presented):
+        logger.warning(
+            "[AUTHZ] %s refused: invalid app token from %s",
+            grant_type,
+            request.client.host if request.client else "unknown",
+        )
+        return _oauth_error(401, "invalid_client", "Invalid app token")
+
+    client_name = (fields.get("client_name") or "").strip()[:120]
+    try:
+        if grant_type == _TOKEN_EXCHANGE_GRANT:
+            data = await _platform_token_exchange(
+                presented, fields["subject_token"].strip()
+            )
+        else:
+            data = await _platform_code_exchange(
+                presented,
+                fields["code"].strip(),
+                fields["code_verifier"].strip(),
+                fields["redirect_uri"].strip(),
+            )
+        answer = await _open_user_session(request, data, client_name)
+    except HTTPException as exc:
+        error = {
+            401: "invalid_grant",
+            403: "access_denied",
+            503: "temporarily_unavailable",
+        }.get(exc.status_code, "server_error")
+        return _oauth_error(exc.status_code, error, str(exc.detail))
+    return JSONResponse(
+        content=answer, headers={"Cache-Control": "no-store", "Pragma": "no-cache"}
+    )
+
+
+#: What GET /sessions/authorize passes on to AgentOS; anything else is dropped.
+_AUTHORIZE_PARAMS = (
+    "response_type",
+    "redirect_uri",
+    "code_challenge",
+    "code_challenge_method",
+    "state",
+)
+_AUTHORIZE_ROUTE_RESPONSES = {
+    302: {"description": "To AgentOS, where the user signs in and approves"},
+    503: {"description": "Sign-in unavailable for this deployment"},
+}
+
+
+@app.get("/api/v1/agent/builder/sessions/authorize", responses=_AUTHORIZE_ROUTE_RESPONSES)
+@app.get("/api/v1/sessions/authorize", responses=_AUTHORIZE_ROUTE_RESPONSES)
+@app.get("/sessions/authorize", responses=_AUTHORIZE_ROUTE_RESPONSES)
+async def authorize_user_sign_in(request: Request) -> Any:
+    """Start a sign-in redirect: send the user's browser here.
+
+    For systems whose users do not sign in with Microsoft. Query::
+
+        response_type=code
+        redirect_uri=<a URL registered when the workflow was deployed>
+        code_challenge=<BASE64URL(SHA256(code_verifier))>
+        code_challenge_method=S256
+        state=<your anti-forgery value>
+
+    The browser goes on to AgentOS: the user signs in there if they have to,
+    approves, and comes back to ``redirect_uri`` with ``code`` and ``state``
+    (or ``error``). AgentOS checks ``redirect_uri`` against the deployment's
+    registered URLs and sends the browser nowhere if it is not one of them.
+    Redeem the code at ``POST /sessions/token``.
+    """
+    if not app_access_tokens_enabled():
+        return _oauth_error(
+            503,
+            "temporarily_unavailable",
+            "External sessions are not enabled for this deployment; redeploy it "
+            "from AgentOS to issue an API token",
+        )
+    base = _pinned_platform_base()
+    if not base:
+        return _oauth_error(
+            503,
+            "temporarily_unavailable",
+            "Sign-in needs AGENTOS_PLATFORM_BASE_URL; redeploy this app from AgentOS",
+        )
+    query = {
+        name: request.query_params[name]
+        for name in _AUTHORIZE_PARAMS
+        if request.query_params.get(name) is not None
+    }
+    query["template_id"] = str(APP_CONFIG["metadata"]["original_template_id"])
+    return RedirectResponse(
+        f"{base}{_SIGN_IN_AUTHORIZE_PATH}?{urlencode(query)}",
+        status_code=302,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # ==================== Workspace Services API Endpoints ====================
@@ -5352,6 +6099,18 @@ async def _retrieve_memory_context(
     return parts, mem_store
 
 
+def _routing_description_only(agent_config: dict[str, Any]) -> bool:
+    """C-04 (harness flag member_routing_description, read per member), as
+    agentbuilder-be: a member with a routing description is handed over by
+    that description alone, without its tool names. Off, or on any error:
+    today's line."""
+    try:
+        return harness_flags.harness_flag("member_routing_description", agent_config)
+    except Exception:
+        logger.warning("member_routing_description unreadable; tool line kept", exc_info=True)
+        return False
+
+
 def _build_handoff_description(agent_config: dict[str, Any]) -> str:
     """Capability line for a supervisor handoff tool (mirror of
     agentbuilder-be agentHandler._build_handoff_description).
@@ -5363,8 +6122,10 @@ def _build_handoff_description(agent_config: dict[str, Any]) -> str:
 
     An author-written routing description (``additional_conf.routing``,
     plan 2.9, exported with the agent) leads it: "Delegate to {name}. Use
-    when: ... Do not use when: ...", then the tool line.
-    ``SUPERVISOR_AGENT_DESCRIPTIONS=false`` switches that off (default on).
+    when: ... Do not use when: ...", then the tool line;
+    with C-04 (member_routing_description) on for the member, without it.
+    ``SUPERVISOR_AGENT_DESCRIPTIONS=false`` switches the description off
+    (default on).
     """
     name = agent_config.get("agent_name") or "this agent"
     agent_type = (agent_config.get("agent_type") or "").strip()
@@ -5384,7 +6145,7 @@ def _build_handoff_description(agent_config: dict[str, Any]) -> str:
             head += f" Use when: {routing['use_when'].rstrip('.')}."
         if routing.get("not_when"):
             head += f" Do not use when: {routing['not_when'].rstrip('.')}."
-        if not tool_names:
+        if not tool_names or _routing_description_only(agent_config):
             return head
         return f"{head} It can use these tools: {', '.join(tool_names[:15])}."
     head = f"Delegate to {name}"
@@ -5400,6 +6161,29 @@ def _build_handoff_description(agent_config: dict[str, Any]) -> str:
     )
 
 
+def _handoff_listed_tools(agent_config: dict[str, Any]) -> list[str]:
+    """C-40 (harness flag handoff_brief_v2): the tool names the member's
+    hand-off description shows the supervisor (_build_handoff_description's
+    tool line: the first 15, sorted), which it may pass in ``use_tools``.
+    [] when the description shows none: no tools, or a routing description
+    with C-04 (member_routing_description) on for the member."""
+    tools = agent_config.get("tools_names") or []
+    tool_names = sorted(
+        {t.get("name") for t in tools if isinstance(t, dict) and t.get("name")}
+    )
+    if not tool_names:
+        return []
+    routing = (
+        _routing_of(agent_config)
+        if os.getenv("SUPERVISOR_AGENT_DESCRIPTIONS", "").strip().lower()
+        not in ("false", "0", "no", "off")
+        else None
+    )
+    if routing and _routing_description_only(agent_config):
+        return []
+    return tool_names[:15]
+
+
 _ROUTING_FIELDS = ("use_when", "not_when")
 _ROUTING_MAX_CHARS = 600
 
@@ -5410,7 +6194,21 @@ def _agent_todos_enabled(agent_config: dict[str, Any]) -> bool:
     src/engine/todo_setting.todos_off); read leniently, never an error."""
     conf = agent_config.get("additional_conf") if isinstance(agent_config, dict) else None
     value = conf.get("todos") if isinstance(conf, dict) else None
-    return not (isinstance(value, str) and value.strip().lower() == "off")
+    if isinstance(value, str) and value.strip().lower() == "off":
+        return False
+    # ITMLEDSI-9261 C-03 (harness flag todos_multi_step_only, on for every
+    # agent created on the new harness): as on the platform, the list stays
+    # only when marked multi-step, when the prompt names write_todos, or when
+    # the agent holds several tasks not run as checked steps.
+    if harness_flags.harness_flag("todos_multi_step_only", agent_config):
+        from src.engine import prompt_tasks
+
+        return prompt_tasks.keeps_todo_list(
+            conf,
+            agent_config.get("system_prompt") if isinstance(agent_config, dict) else None,
+            steps_on=harness_flags.harness_flag("task_steps", agent_config),
+        )
+    return True
 
 
 def _routing_of(agent_config: dict[str, Any]) -> dict[str, str] | None:
@@ -5533,32 +6331,94 @@ def _close_with_answer_middleware():
     return cls() if cls is not None else None
 
 
-def _supervisor_addon(features: Any, close_with_answer: bool) -> str:
+def _supervisor_addon(
+    features: Any, close_with_answer: bool, max_handoffs: int | None = None
+) -> str:
     """The planning addon, asking for the answer with the closing todo
-    update when the close-with-answer middleware is attached."""
+    update when the close-with-answer middleware is attached; with harness
+    flag ``plan_with_earlier_turns`` (C-47, ITMLEDSI-9263) with the
+    earlier-turns line in place of "plan from the current request only", with ``supervisor_todo_rules_in_tool``
+    (C-44) without the todo choreography its write_todos description carries;
+    ``max_handoffs`` (C-42, :func:`_supervisor_handoff_cap`) is the cap its
+    acceptance-check rule quotes."""
+    # Passed only when on, so the flag off calls exactly as before.
+    extra: dict[str, Any] = {
+        name: True
+        for flag, name in (
+            ("plan_with_earlier_turns", "earlier_turns"),
+            ("supervisor_todo_rules_in_tool", "todo_rules_in_tool"),
+        )
+        if harness_flags.supervisor_flag(flag)
+    }
+    if max_handoffs is not None:
+        extra["max_handoffs"] = max_handoffs
     if close_with_answer:
         try:
-            return supervisor_planning_addon(features, close_with_answer=True)
+            return supervisor_planning_addon(features, close_with_answer=True, **extra)
         except TypeError:
             pass
-    return supervisor_planning_addon(features)
+    return supervisor_planning_addon(features, **extra)
+
+
+def _agent_todo_middleware(agent_config: dict[str, Any]):
+    """An agent's TodoListMiddleware: langchain's prompts, or under harness
+    flag ``todo_blocked_marks_completed`` (ITMLEDSI-9261 C-35(b)) a
+    description that says a blocked item is marked completed with the
+    reason, as the completion nudge does."""
+    from langchain.agents.middleware import TodoListMiddleware
+
+    describe = getattr(supervisor_planning_module, "library_todo_tool_description", None)
+    description = (
+        describe(
+            blocked_completes=harness_flags.harness_flag(
+                "todo_blocked_marks_completed", agent_config
+            )
+        )
+        if describe is not None
+        else None
+    )
+    return TodoListMiddleware(tool_description=description) if description else TodoListMiddleware()
 
 
 def _supervisor_todo_middleware(features: Any, close_with_answer: bool):
     """The supervisor's TodoListMiddleware: the platform's prompt rule when the
-    shared file has it (None = the library's prompt), else the app's."""
+    shared file has it (None = the library's prompt), else the app's. Harness
+    flags ``supervisor_todo_description`` (C-35(c)) and
+    ``todo_blocked_marks_completed`` (C-35(b)) give it a tool description
+    that matches the planning rules and the completion nudge; with
+    ``supervisor_todo_rules_in_tool`` (C-44, ITMLEDSI-9263) that description
+    carries the todo choreography and the prompt only the finishing rule."""
     from langchain.agents.middleware import TodoListMiddleware
 
+    # Passed only when on, so the flag off calls exactly as before.
+    moved = (
+        {"todo_rules_in_tool": True}
+        if harness_flags.supervisor_flag("supervisor_todo_rules_in_tool")
+        else {}
+    )
+    kwargs: dict[str, Any] = {}
+    describe = getattr(supervisor_planning_module, "supervisor_todo_tool_description", None)
+    if describe is not None:
+        description = describe(
+            close_with_answer=close_with_answer,
+            own_description=harness_flags.supervisor_flag("supervisor_todo_description"),
+            blocked_completes=harness_flags.supervisor_flag("todo_blocked_marks_completed"),
+            **moved,
+        )
+        if description:
+            kwargs["tool_description"] = description
     prompt_for = getattr(supervisor_planning_module, "supervisor_todo_system_prompt", None)
     if prompt_for is not None:
         try:
-            prompt = prompt_for(features, close_with_answer=close_with_answer)
+            prompt = prompt_for(features, close_with_answer=close_with_answer, **moved)
         except TypeError:
             prompt = prompt_for(features)
-        return TodoListMiddleware(system_prompt=prompt) if prompt else TodoListMiddleware()
+        if prompt:
+            kwargs["system_prompt"] = prompt
+        return TodoListMiddleware(**kwargs)
     if features.plan_when_needed:
-        return TodoListMiddleware(system_prompt=SUPERVISOR_TODO_SYSTEM_PROMPT)
-    return TodoListMiddleware()
+        kwargs["system_prompt"] = SUPERVISOR_TODO_SYSTEM_PROMPT
+    return TodoListMiddleware(**kwargs)
 
 
 def _app_supervisor_features(template_config: dict | None) -> Any:
@@ -5577,21 +6437,129 @@ def _app_supervisor_features(template_config: dict | None) -> Any:
     return features
 
 
-def _handoff_tools_for(agents_array: list, features=None) -> list:
+def _with_tool_collector(middleware: list, member: bool = False) -> list:
+    """C-45 (harness flag ``member_typed_report``; mirror of agentbuilder-be
+    AgentBuilder._with_tool_collector): a workflow member records the tools
+    it calls into its run's open collector, last in its list (the innermost
+    tool-call wrapper). It changes no call. Off, or not a member (a helper is
+    built from the member's list before this is added): the list as it was."""
+    if not member or not harness_flags.supervisor_flag(member_report.FLAG):
+        return middleware
+    return [*middleware, member_report.ToolRunCollectorMiddleware()]
+
+
+def _with_spend_count(middleware: list, member: bool = False, helper: bool = False) -> list:
+    """ITMLEDSI-9263 hand-off limit (harness flag ``turn_spend_block``; mirror
+    of agentbuilder-be AgentBuilder._with_spend_count): a workflow member
+    counts its model calls into its run's open counter, last in its list
+    (the innermost model-call wrapper). Exported-app agents have no
+    per-member token budget of their own (pre-existing); the member run's
+    share of the block ends it (review B-M1: one closing call, then the run
+    ends). Off, or not a member (review round 2 B2-M2: a lone agent gets no
+    extra after_model node nor state key, as on the platform): the list as
+    it was. ``helper``: the member's helper delegate, which shares the
+    member's counter but does not set its ``last`` call (review round 3)."""
+    if not member or not harness_flags.supervisor_flag(turn_spend.FLAG):
+        return middleware
+    return [*middleware, turn_spend.SpendCountMiddleware(helper=helper)]
+
+
+def _handoff_tools_for(
+    agents_array: list,
+    features=None,
+    max_handoffs=None,
+    spend_limit=None,
+    for_each_bound=False,
+    brief_v2=False,
+    by_reference=False,
+) -> list:
     """One capability-described handoff tool per agent. create_supervisor
     uses these instead of its name-only defaults when a handoff tool is
     supplied for every agent. Under SUPERVISOR_BATCH_TODOS they also accept
     a write_todos call in the same response (see supervisor_planning).
-    ``features``: the workflow's SupervisorFeatures (task arguments)."""
+    ``features``: the workflow's SupervisorFeatures (task arguments).
+    ``max_handoffs``: the per-agent cap (C-42); None is today's.
+    ``for_each_bound``: run_for_each is bound (C-157); a run_for_each call
+    beside a transfer is answered, not dropped (review B-M3).
+    ``brief_v2`` (C-40, harness flag handoff_brief_v2; mirror of
+    agentbuilder-be agentHandler._handoff_tools_for): each tool also takes
+    out_of_scope, and use_tools for a member whose description lists its
+    tools; every transfer's use_tools is checked against its own member's
+    bound tools. ``by_reference`` (C-150, harness flag handoff_by_reference;
+    with brief_v2): a member that binds read_tool_output also takes handles
+    of this turn's stored answers."""
+    member_tools = _member_tools_of(agents_array) if brief_v2 else None
+    readers = _member_readers_of(agents_array) if brief_v2 and by_reference else None
     return [
         create_supervisor_handoff_tool(
             agent_name=agent.name,
             description=getattr(agent, "handoff_description", None)
             or f"Delegate a task to {agent.name}.",
             features=features,
+            **({"max_handoffs": max_handoffs} if max_handoffs is not None else {}),
+            **({"spend_limit": spend_limit} if spend_limit is not None else {}),
+            **({"for_each_bound": True} if for_each_bound else {}),
+            **({"brief_v2": True, "member_tools": member_tools} if brief_v2 else {}),
+            **({"by_reference": True, "readers": readers} if readers is not None else {}),
         )
         for agent in agents_array
     ]
+
+
+def _member_readers_of(agents_array: list) -> frozenset:
+    """C-150 (mirror of agentbuilder-be agentHandler._member_readers_of): the
+    members that bind read_tool_output, so a handle they are given can be
+    read; an imported member never."""
+    return frozenset(
+        agent.name
+        for agent in agents_array
+        if not getattr(agent, "imported_source", None)
+        and supervisor_planning_module.member_reads_results(agent)
+    )
+
+
+def _member_tools_of(agents_array: list) -> dict:
+    """C-40: per member name, the names its use_tools may take mapped to its
+    bound tools (supervisor_planning.member_tool_names); a member that lists
+    no tools has none."""
+    found = {}
+    for agent in agents_array:
+        if getattr(agent, "imported_source", None):
+            continue
+        names = supervisor_planning_module.member_tool_names(
+            agent, getattr(agent, "handoff_listed_tools", None)
+        )
+        if names:
+            found[agent.name] = names
+    return found
+
+
+def _supervisor_handoff_cap(agents_array) -> int | None:
+    """C-42 (ITMLEDSI-9263; mirror of agentbuilder-be
+    agentHandler._supervisor_handoff_cap): with harness flag
+    ``handoff_cap_from_budget`` on, the per-agent transfer cap
+    ``max(SUPERVISOR_MAX_HANDOFFS_PER_AGENT, SUPERVISOR_RUN_LIMIT // members)``;
+    None with it off (today's fixed cap). The prompt and the transfer tools
+    resolve it from the same members, so the supervisor is told the cap that
+    is enforced. It is a backstop behind the turn spend block: it applies
+    only when ``turn_spend_block`` is on too."""
+    if not (
+        harness_flags.supervisor_flag("handoff_cap_from_budget")
+        and harness_flags.supervisor_flag(turn_spend.FLAG)
+    ):
+        return None
+    return supervisor_planning_module.handoff_cap(len(agents_array or []))
+
+
+def _supervisor_spend_limit(agents_array) -> int | None:
+    """ITMLEDSI-9263 hand-off limit (mirror of agentbuilder-be
+    agentHandler._supervisor_spend_limit): with harness flag
+    ``turn_spend_block`` on, the turn's token block; exported-app members
+    have no budget of their own, so the base is the default member budget.
+    None with it off."""
+    if not harness_flags.supervisor_flag(turn_spend.FLAG):
+        return None
+    return turn_spend.spend_limit([None for _ in agents_array or []])
 
 
 def _supervisor_result_store() -> tuple[list, Any]:
@@ -5611,9 +6579,15 @@ def _supervisor_result_store() -> tuple[list, Any]:
         logger.warning("Supervisor result store unavailable", exc_info=True)
         return [], None
 
-    def spill(text: str, handle_seed: str, config: Any) -> str:
+    def spill(
+        text: str, handle_seed: str, config: Any, *, need_shared: bool = False
+    ) -> str | None:
         handle = handle_for(handle_seed)
-        context.store.put(context.scope(config), handle, text)
+        # False: only this process holds it (Redis down). The handle still
+        # bounds the result; a caller that can keep the text inline instead
+        # asks for need_shared.
+        if context.store.put(context.scope(config), handle, text) is False and need_shared:
+            return None
         return handle
 
     spill.context = context
@@ -5681,6 +6655,40 @@ def _apply_supervisor_cache_key(llm: Any) -> Any:
         return llm
 
 
+_AGENT_CALLING_ADDON = (
+    "\n # Important Instruction for Agents\n"
+    "Agents will already have tool configurations assigned to them. "
+    "Focus on answering the user's query using the appropriate Agents. "
+    "If you encounter configuration-related errors, proceed with calling the Agent with the User Query."
+)
+
+
+def _agent_calling_addon() -> str:
+    """The supervisor's "Important Instruction for Agents" text.
+
+    C-34 / C-35(e) (ITMLEDSI-9261): it tells the supervisor to call a member
+    "with the User Query", but a member sees only the task it is handed.
+    ``drop_agent_calling_addon`` on: nothing is sent. Off: today's text.
+    """
+    if harness_flags.supervisor_flag("drop_agent_calling_addon"):
+        return ""
+    return _AGENT_CALLING_ADDON
+
+
+def _supervisor_system_prompt(
+    prompt: str, features: Any, close_with_answer: bool, max_handoffs: int | None = None
+) -> str:
+    """The planning supervisor's system prompt: ``prompt`` with the planning
+    addon, which a guardrail-contract prompt already carries. Harness flag
+    ``supervisor_addon_once`` off (today): skipped only when the prompt ends
+    with the v1 reminder. On (C-31, ITMLEDSI-9261): added only when the
+    prompt does not already contain it, whatever its closing reminder."""
+    addon = _supervisor_addon(features, close_with_answer, max_handoffs)
+    if harness_flags.supervisor_flag("supervisor_addon_once"):
+        return prompt if addon.strip() in prompt else prompt + addon
+    return prompt if prompt.endswith(guardrail_layout.REMINDERS) else prompt + addon
+
+
 def _create_planning_supervisor(
     agents_array, model, prompt, extra_tools=None, features=None
 ):
@@ -5706,6 +6714,8 @@ def _create_planning_supervisor(
     from langgraph.graph import END, START, StateGraph
     from langgraph_supervisor.supervisor import _make_call_agent
 
+    from src.engine import final_step  # C-166: the forced final step
+
     if features is None:
         features = _app_supervisor_features(None)
     close_with_answer = _close_with_answer_middleware()
@@ -5722,6 +6732,37 @@ def _create_planning_supervisor(
             "deployed app (no message queue)"
         )
     run_limit = supervisor_run_limit()
+    # C-42: one cap for the addon, the transfer tools and their refusal.
+    handoff_cap = _supervisor_handoff_cap(agents_array)
+    # ITMLEDSI-9263 turn_spend_block: one token block for the transfer tools,
+    # the member nodes (the ledger) and the limit middleware.
+    spend_limit = _supervisor_spend_limit(agents_array)
+    # C-40 (harness flag handoff_brief_v2): the brief shape, task hand-offs only.
+    brief_v2 = features.task_handoffs and harness_flags.supervisor_flag("handoff_brief_v2")
+    # C-45 (harness flag member_typed_report): the member's typed report, under
+    # the result contract only.
+    typed_report = features.result_contract and harness_flags.supervisor_flag(
+        "member_typed_report"
+    )
+    # C-150 (harness flag handoff_by_reference): answers by handle, on top of
+    # C-40 and C-45, and only when some member can read a handle
+    # (APP_TOOL_RESULT_STORE=false: no reader, the answer stays inline).
+    by_reference = (
+        brief_v2
+        and typed_report
+        and harness_flags.supervisor_flag("handoff_by_reference")
+        and bool(_member_readers_of(agents_array))
+    )
+    # C-46 (harness flag member_visual_passthrough): a member's visuals by
+    # ref, on top of C-45 and only with the store (wrap_agent_node checks it).
+    visual_passthrough = typed_report and harness_flags.supervisor_flag(
+        member_visuals.FLAG
+    )
+    # C-134(b) (harness flag member_brief_only): a conversation the supervisor
+    # chose to share (brief_context) without its internal traffic. With
+    # brief_context off every transfer shares the full conversation, the
+    # workflow's own choice, kept as it is.
+    brief_only = features.task_handoffs and features.brief_context and harness_flags.supervisor_flag("member_brief_only")
     # result_contract (2.12): an oversized member result is stored and the
     # supervisor reads it through read_tool_output.
     result_tools, result_spill = (
@@ -5729,25 +6770,47 @@ def _create_planning_supervisor(
     )
     # ask_user (2.16): the supervisor's own tool; members never get it.
     ask_tools = [create_ask_user_tool()] if features.ask_user else []
+    # C-157 (harness flag for_each_step): run_for_each, its dispatcher and one
+    # item node per member, as on the platform; only with turn_spend_block on
+    # too (its items count toward the token block).
+    for_each = None
+    if harness_flags.supervisor_flag("for_each_step") and spend_limit is not None:
+        from src.engine import supervisor_for_each as for_each
     supervisor_agent = create_agent(
         model=model,
         tools=[
             *(extra_tools or []),
             *result_tools,
             *ask_tools,
-            *_handoff_tools_for(agents_array, features),
+            *_handoff_tools_for(
+                agents_array, features, handoff_cap, spend_limit,
+                for_each_bound=for_each is not None,
+                brief_v2=brief_v2,
+                by_reference=by_reference,
+            ),
+            *(
+                [
+                    for_each.create_for_each_tool(
+                        agent_names=[agent.name for agent in agents_array],
+                        spend_limit=spend_limit,
+                    )
+                ]
+                if for_each is not None
+                else []
+            ),
         ],
         # A guardrail-contract prompt already carries the planning addon
         # ahead of its closing GUARDRAIL REMINDER.
-        system_prompt=(
-            prompt
-            if prompt.endswith(guardrail_layout.GUARDRAIL_REMINDER)
-            else prompt + _supervisor_addon(features, close_with_answer is not None)
+        system_prompt=_supervisor_system_prompt(
+            prompt, features, close_with_answer is not None, handoff_cap
         ),
         # supervisor_turn in and out: todos and the call count survive a
         # handoff.
         state_schema=SupervisorAgentState,
         middleware=[
+            # C-157: first, a for-each job its turn left open is closed with
+            # the rows it has, before anything reads the thread.
+            *([for_each.ForEachCloseMiddleware()] if for_each is not None else []),
             SupervisorTurnMiddleware(),
             # SUPERVISOR_SPLIT_MIXED_TRANSFER (default off): right after the
             # turn middleware (see SupervisorSplitTransferMiddleware).
@@ -5764,15 +6827,39 @@ def _create_planning_supervisor(
                 known_names=[agent.name for agent in agents_array] + [SUPERVISOR_NODE],
                 turn_key=SUPERVISOR_TURN_KEY,
                 on_event=bump_stat,
+                notes_as_tool_results=harness_flags.supervisor_flag("notes_as_tool_results"),
+                no_escape_line=harness_flags.supervisor_flag("nudge_no_escape_line"),
+                # ITMLEDSI-9261 N1: the forced final call is no call for the
+                # wrap-up after a cut.
+                final_step_on=harness_flags.supervisor_flag(final_step.FLAG),
             ),
             # A cut-off handoff goes back to the model (item 16); its
             # after_model runs before run-to-completion's.
-            ToolCallReaskMiddleware(),
+            ToolCallReaskMiddleware(
+                notes_as_tool_results=harness_flags.supervisor_flag("notes_as_tool_results")
+            ),
+            # C-10: after the re-ask, an invalid call nothing answers is taken
+            # off its reply (platform_notes.settle_invalid_calls).
+            platform_notes.InvalidCallSettleMiddleware(),
             # ask_user: ends the turn after the call is counted and before
             # the completion check (see SupervisorAskUserMiddleware).
             *([SupervisorAskUserMiddleware()] if features.ask_user else []),
             # Last with an after_model: it runs first, so no jump skips the count.
-            SupervisorCallLimitMiddleware(run_limit=run_limit),
+            # C-166 (harness flag forced_final_step): the last allowed call
+            # answers with tool_choice none and ends the turn.
+            # The keyword only when the flag is on: off, the call is today's.
+            SupervisorCallLimitMiddleware(
+                run_limit=run_limit,
+                **(
+                    # The wrap-up note as an internal human message: after a
+                    # handoff the last reply is not one the supervisor made.
+                    {"final_step": final_step.FinalStep(run_limit=run_limit, limit_on=True)}
+                    if harness_flags.supervisor_flag(final_step.FLAG)
+                    else {}
+                ),
+                # The token block's stop: plain text, the run limit's own way.
+                **({"spend_limit": spend_limit} if spend_limit is not None else {}),
+            ),
             # Last (before_model only): the answer written with the closing
             # todo update ends the turn (item 17; newer supervisor_planning).
             *([close_with_answer] if close_with_answer is not None else []),
@@ -5782,32 +6869,67 @@ def _create_planning_supervisor(
         ],
         name="supervisor",
     )
-    builder = StateGraph(SupervisorGraphState)
+    builder = StateGraph(
+        for_each.ForEachGraphState if for_each is not None else SupervisorGraphState
+    )
     builder.add_node(
         supervisor_agent,
-        destinations=tuple(agent.name for agent in agents_array) + (END,),
+        destinations=tuple(agent.name for agent in agents_array)
+        + ((for_each.DISPATCH_NODE,) if for_each is not None else ())
+        + (END,),
     )
     builder.add_edge(START, supervisor_agent.name)
+    from src.llm_models.model_tiers import _is_claude
+
+    cache_anchor = harness_flags.supervisor_flag("handoff_cache_anchor")  # C-136
+
+    def _member_node(agent, **item):
+        # Routed by Command instead of a static edge: back to the
+        # supervisor, or to END on a direct-return transfer; a member
+        # failure or timeout comes back to the supervisor as a reply it
+        # can act on (see supervisor_planning.wrap_agent_node). ``item``:
+        # C-157's item mode.
+        return wrap_agent_node(
+            _make_call_agent(
+                agent,
+                "last_message",
+                add_handoff_back_messages=True,
+                supervisor_name="supervisor",
+            ),
+            agent.name,
+            supervisor_agent.name,
+            features=features,
+            result_spill=None if item else result_spill,
+            cache_anchor=cache_anchor,
+            first_token_gate=cache_anchor
+            and _is_claude(getattr(agent, "selected_model", None))
+            and not getattr(agent, "per_call_tools", False)
+            and _claude_prompt_cache_on(),
+            **({"spend_limit": spend_limit} if spend_limit is not None else {}),
+            **({"brief_v2": True} if brief_v2 else {}),
+            **({"typed_report": True} if typed_report else {}),
+            **({"by_reference": True} if by_reference else {}),
+            **({"visual_passthrough": True} if visual_passthrough else {}),
+            **({"brief_only": True} if brief_only else {}),
+            **item,
+        )
+
     for agent in agents_array:
         builder.add_node(
             agent.name,
-            # Routed by Command instead of a static edge: back to the
-            # supervisor, or to END on a direct-return transfer; a member
-            # failure or timeout comes back to the supervisor as a reply it
-            # can act on (see supervisor_planning.wrap_agent_node).
-            wrap_agent_node(
-                _make_call_agent(
-                    agent,
-                    "last_message",
-                    add_handoff_back_messages=True,
-                    supervisor_name="supervisor",
-                ),
-                agent.name,
-                supervisor_agent.name,
-                features=features,
-                result_spill=result_spill,
-            ),
+            _member_node(agent),
             destinations=agent_node_destinations(supervisor_agent.name),
+        )
+    if for_each is not None:
+        for_each.add_for_each_nodes(
+            builder,
+            [
+                (agent.name, _member_node(agent, for_each=for_each.ITEM_HOOKS), None)
+                for agent in agents_array
+            ],
+            supervisor_name=supervisor_agent.name,
+            result_spill=result_spill,
+            spend_limit=spend_limit,
         )
     return builder
 
@@ -5822,6 +6944,7 @@ async def _load_agents_for_sse(
     response_format: str | None = None,
     single_agent_tools: list | None = None,
     single_agent_prompt: str = "",
+    single_agent_ask: str | None = None,
 ) -> tuple[list[Any], dict[str, Any]]:
     """Load all agents; returns (agents_array, agents_config_dict).
 
@@ -5832,6 +6955,7 @@ async def _load_agents_for_sse(
     ``response_format``: the lone agent's format block (members keep theirs).
     ``single_agent_tools`` / ``single_agent_prompt``: a lone agent's turn tools
     (recall_memory, remember) and their add-ons; members never get them.
+    ``single_agent_ask``: C-21, who can answer a lone agent's ask_user.
     """
     agents_array: list[Any] = []
     agents_config_dict: dict[str, Any] = {}
@@ -5855,11 +6979,20 @@ async def _load_agents_for_sse(
                 response_format=response_format if single else None,
                 extra_tools=single_agent_tools if single else None,
                 extra_prompt=single_agent_prompt if single else "",
+                **({"ask_user": single_agent_ask} if single and single_agent_ask else {}),
+                # Derived done checks never run (ITMLEDSI-9261 follow-up T1);
+                # member is passed on and no longer changes the checks.
+                member=not single,
             )
             # Capability-based handoff description read back in _handoff_tools_for.
             agent.handoff_description = _build_handoff_description(agent_config)
+            agent.handoff_listed_tools = _handoff_listed_tools(agent_config)  # C-40
             # The name the plan's [Agent Name] todos use (completion nudges).
             agent.registry_name = agent_config.get("agent_name")
+            # C-136: which route the member's model takes (first-token gate).
+            from src.llm_models.model_tiers import agent_model_name
+
+            agent.selected_model = agent_model_name(agent_config)
             agents_array.append(agent)
             # Masked like the system prompt's copy (agentHandler sends
             # redact_sensitive): ToolConfigurationMiddleware writes the stored
@@ -5973,6 +7106,23 @@ async def _sse_publish(
         await pipe.execute()
     except Exception as exc:
         logger.exception("SSE publish failed event=%s: %s", event_name, exc)
+
+
+def _failed_tool_end(event: dict) -> dict | None:
+    """``on_tool_error`` as the ``on_tool_end`` to publish, or None for an
+    interrupt (the call is waiting, not over). Only our own words go to the
+    client: an exception's text can hold addresses, tokens or headers."""
+    error = (event.get("data") or {}).get("error")
+    if isinstance(error, GraphBubbleUp):
+        return None
+    kind = type(error).__name__
+    if kind in ("McpConnectionLost", "McpCallTimeout", "McpServerNoAnswer"):
+        text = str(error)  # ours: the tool's name and what happened
+    elif kind == "CancelledError":
+        text = "The tool was stopped before it finished."
+    else:
+        text = f"The tool failed ({kind})."
+    return {**event, "data": {"output": text}}
 
 
 async def _handle_tool_end_event(
@@ -6249,6 +7399,12 @@ async def _stream_agent_events(
     ):
         event_type = event["event"]
         if event_type == "on_chat_model_stream":
+            # MU-7: nor is a guardrail judge's (guardian_judge.JUDGE_TAG,
+            # spelled out: an app's judge may be older or newer than this file).
+            if delegate.is_helper_event(event) or "aos_guardrail_judge" in (event.get("tags") or ()):
+                # C-20: a helper's text is its work for the agent, never the
+                # answer (its usage still counts, on_chat_model_end).
+                continue
             await _publish_model_chunk(
                 event, session_id, redis_pub, pub_channel, token_buf, trace, lanes
             )
@@ -6276,6 +7432,19 @@ async def _stream_agent_events(
             )
             if result is not None:
                 prompt_marketplace_payload = result
+        elif event_type == "on_tool_error":
+            # A call that raised has no on_tool_end: close its chip too.
+            ended = _failed_tool_end(event)
+            if ended is not None:
+                await _handle_tool_end_event(
+                    ended,
+                    session_id,
+                    redis_pub,
+                    pub_channel,
+                    trace=trace,
+                    lanes=lanes,
+                    turn_artifacts=turn_artifacts,
+                )
         elif (
             event_type == "on_custom_event"
             and event.get("name") == memory_recall.MEMORY_RECALL_EVENT
@@ -6478,7 +7647,10 @@ def _build_supervisor(
     # Lane names for node-tagged stream frames (see _stream_agent_events).
     app.stream_lanes = stream_lanes_for(agents_array)
     # SUPERVISOR_RUN_LIMIT (the graceful stop) fires before LangGraph's limit.
-    app.aos_recursion_limit = supervisor_recursion_limit()
+    app.aos_recursion_limit = supervisor_recursion_limit(
+        for_each=harness_flags.supervisor_flag("for_each_step")
+        and harness_flags.supervisor_flag("turn_spend_block")
+    )
     if features is not None and features.history_budget:
         # history_budget (plan 2.18): read by _trim_thread_state.
         app.aos_history_trim = (supervisor_history_token_budget(), True)
@@ -6605,6 +7777,15 @@ async def _close_aborted_turn(
             "error",
             {"error": "Stopped by user", "message_id": session_id},
         )
+    # C-46: this turn's visual refs, read before the trim.
+    visual_values = None
+    if stopped and app is not None and harness_flags.supervisor_flag(member_visuals.FLAG):
+        try:
+            visual_values = (
+                await app.aget_state({"configurable": {"thread_id": thread_id}})
+            ).values
+        except Exception:
+            logger.warning("Visual refs unreadable thread=%s", thread_id, exc_info=True)
     if app is not None:
         # Written as the supervisor: a stopped run's last step can be
         # ambiguous, and a supervisor update leaves no pending task.
@@ -6620,7 +7801,9 @@ async def _close_aborted_turn(
         try:
             partial = "".join(token_buf or []).strip()
             text = f"{partial}\n\n(Stopped by user.)" if partial else "(Stopped by user.)"
-            response_json = AgentResponseParser.parse_agent_response(text)
+            response_json = _with_member_visuals(
+                _parse_final_answer(app, text), app, visual_values
+            )
             response_json["stopped"] = True
             if memory_mode == memory_policy.OFF:
                 response_json[MEMORY_MODE_KEY] = memory_policy.OFF
@@ -6654,6 +7837,65 @@ def _record_supervisor_stats(metrics: Any, stats: Any, event_id: Any, supervisor
         logger.debug("Supervisor stats record failed", exc_info=True)
 
 
+def _member_return(app: Any, messages: Any) -> bool:
+    """Whether a workflow turn's answer is a member's own (a direct return),
+    which is Markdown under ``member_brief_only``, not an envelope
+    (agentbuilder-be: ``_member_return``)."""
+    nodes = getattr(app, "nodes", None) or {}
+    if not messages or SUPERVISOR_NODE not in nodes:
+        return False
+    if not harness_flags.supervisor_flag("member_brief_only"):
+        return False
+    name = getattr(messages[-1], "name", None)
+    return name != SUPERVISOR_NODE and name in nodes
+
+
+def _parse_final_answer(app: Any, text: Any, messages: Any = None) -> dict[str, Any]:
+    """The response object for a turn's final answer (agentbuilder-be:
+    ``_parse_final_answer``). C-12 (harness flag ``plain_text_reply``): an
+    agent built to answer in plain text (``aos_plain_text_reply``, set by
+    load_agent; a lone agent is the app itself) gets it built from the text;
+    a supervisor, and every other agent, today's envelope parse."""
+    if getattr(app, "aos_plain_text_reply", False) is True or _member_return(
+        app, messages
+    ):
+        return AgentResponseParser.build_plain_text_response(text)
+    return AgentResponseParser.parse_agent_response(text)
+
+
+def _with_member_visuals(response_json: Any, app: Any, values: Any) -> Any:
+    """C-46 (mirror of agentbuilder-be agentHandler._with_member_visuals): a
+    workflow turn's final answer with this turn's visual refs put back to
+    their stored payloads (the app's tool-result store), re-validated by the
+    same parser; never a ref left in a visual key (state unreadable: every
+    ref emptied). Flag off, or ``app`` not a supervisor: unchanged, nothing
+    read."""
+    from src.engine.supervisor_planning import SUPERVISOR_NODE, SUPERVISOR_TURN_KEY
+
+    if not harness_flags.supervisor_flag(member_visuals.FLAG) or SUPERVISOR_NODE not in (
+        getattr(app, "nodes", None) or {}
+    ):
+        return response_json
+    return member_visuals.finish_answer(
+        response_json,
+        values.get(SUPERVISOR_TURN_KEY) if isinstance(values, dict) else None,
+        fetch=_app_tool_result_store().get,
+        validate=AgentResponseParser.parse_agent_response,
+    )
+
+
+def _member_visuals_prompt(features: Any) -> list[str]:
+    """C-46: the supervisor's sentence on visual refs, only when its members
+    can give one (the flag, the typed report and the result contract)."""
+    if not (
+        harness_flags.supervisor_flag(member_visuals.FLAG)
+        and getattr(features, "result_contract", False)
+        and harness_flags.supervisor_flag("member_typed_report")
+    ):
+        return []
+    return [member_visuals.PROMPT_ADDENDUM]
+
+
 def _final_answer_text(result_messages: list, token_buf: list[str]) -> str:
     """The turn's answer: the text blocks of the last message (reasoning
     blocks excluded; a Responses-API model returns a block list), else the
@@ -6664,13 +7906,14 @@ def _final_answer_text(result_messages: list, token_buf: list[str]) -> str:
     return extract_text(result_messages[-1]) or streamed
 
 
-def _turn_notices(agent_builder: Any) -> list[dict[str, Any]]:
+def _turn_notices(agent_builder: Any, messages: list | None = None) -> list[dict[str, Any]]:
     """The turn's notices for the ``done`` (or ``error``) frame: MCP servers
     that did not load, then what the graph raised (src/engine/turn_notices:
-    a cut-off tool call or answer). Never raises."""
+    a cut-off tool call or answer), then what the done checks found on the
+    final answer (C-16 / C-165 / C-175). Never raises."""
     try:
         loaded = list(agent_builder.tool_load_notices()) if agent_builder is not None else []
-        return loaded + turn_notices.collect()
+        return loaded + turn_notices.collect() + done_checks.done_check_notices(messages or [])
     except Exception:
         logger.exception("Could not collect the turn's notices")
         return []
@@ -6696,12 +7939,16 @@ async def template_builder_sse(
     telemetry_session_id: str | None = None,
     artifact_ref: dict[str, Any] | None = None,
     memory: str | None = None,
-) -> None:
+) -> str | None:
     """Run one chat turn and publish token/tool/result frames to Redis for SSE clients.
 
     ``memory``: the chat request's memory field; only ``"off"`` is honoured
     (src/utility/memory_policy.py). After the turn, and after a stopped or
     failed one, the thread is trimmed to clean question/answer pairs.
+
+    Returns the turn limit that ended a finished turn
+    (:func:`_turn_limit_stop`), else None; nothing the browser receives
+    changes. Only the scheduled runner reads it.
     """
     import redis.asyncio as aioredis
 
@@ -6721,6 +7968,8 @@ async def template_builder_sse(
     # a supervisor ran (a lone agent has none).
     supervisor_app: Any = None
     supervisor_ran = False
+    # C-21: a lone agent's ask_user; a scheduled run has nobody to ask.
+    lone_agent_ask = agent_ask.UNATTENDED if user_id == SCHEDULE_USER_ID else agent_ask.CHAT
     turn_stats = start_turn_stats()
     token_buf: list[str] = []
     stream_trace: list[dict[str, Any]] = []
@@ -6874,6 +8123,7 @@ async def template_builder_sse(
             response_format=output_prompt_addon if is_single_agent else None,
             single_agent_tools=memory_tools + remember_tools,
             single_agent_prompt=lone_agent_memory_prompt,
+            single_agent_ask=lone_agent_ask,
         )
 
         if not agents_array:
@@ -6885,12 +8135,7 @@ async def template_builder_sse(
             )
             return
 
-        agent_calling_addon = (
-            "\n # Important Instruction for Agents\n"
-            "Agents will already have tool configurations assigned to them. "
-            "Focus on answering the user's query using the appropriate Agents. "
-            "If you encounter configuration-related errors, proceed with calling the Agent with the User Query."
-        )
+        agent_calling_addon = _agent_calling_addon()
         # The supervisor's own artifact tools (a lone agent got them above).
         supervisor_artifact_tools = (
             artifacts_rt.tools_for_scope({**artifact_scope, "node": "supervisor"})
@@ -6903,7 +8148,11 @@ async def template_builder_sse(
         supervisor_remember_tools = (
             remember_tools if not (is_single_agent and len(agents_array) == 1) else []
         )
-        supervisor_addenda = [agent_calling_addon, output_prompt_addon]
+        supervisor_addenda = [
+            agent_calling_addon,
+            output_prompt_addon,
+            *_member_visuals_prompt(supervisor_features),
+        ]
         if supervisor_artifact_tools:
             supervisor_addenda.append(artifacts_rt.prompt_addon())
         if supervisor_memory_tools:
@@ -6917,16 +8166,30 @@ async def template_builder_sse(
                 [
                     *supervisor_addenda,
                     _supervisor_addon(
-                        supervisor_features, _close_with_answer_middleware() is not None
+                        supervisor_features, _close_with_answer_middleware() is not None,
+                        # C-42: the cap of the members the supervisor is built with.
+                        _supervisor_handoff_cap(agents_array),
                     ),
                 ],
                 orchestrator=True,
+                # C-30: env-only, like the supervisor's other harness flags;
+                # the approval line only where the supervisor can ask.
+                **(
+                    {
+                        "protocol_v3": True,
+                        "approval_line": bool(getattr(supervisor_features, "ask_user", False)),
+                    }
+                    if harness_flags.supervisor_flag("core_protocol_v3")
+                    else {}
+                ),
             )
         else:
             base_prompt = (
                 f"{TEMPLATE_CONFIG.get('prompt', '')}\n {agent_calling_addon} \n "
                 f"{output_prompt_addon}{additional_context_prompt}"
             )
+            for visuals_line in _member_visuals_prompt(supervisor_features):
+                base_prompt = f"{base_prompt}\n\n{visuals_line}"
             if supervisor_artifact_tools:
                 base_prompt = f"{base_prompt}\n\n{artifacts_rt.prompt_addon()}"
             if supervisor_memory_tools:
@@ -7033,7 +8296,10 @@ async def template_builder_sse(
             return
 
         response_content = _final_answer_text(result_messages, token_buf)
-        response_json = AgentResponseParser.parse_agent_response(response_content)
+        # C-12: a lone agent built to answer in plain text (the app itself).
+        response_json = _parse_final_answer(supervisor_app, response_content, result_messages)
+        # C-46: this turn's visual refs resolved before anything reads it.
+        response_json = _with_member_visuals(response_json, supervisor_app, state_values)
         response_json = AgentResponseParser.extract_and_move_presigned_urls(
             response_json
         )
@@ -7053,8 +8319,10 @@ async def template_builder_sse(
         if memory_mode == memory_policy.OFF:
             # Kept for the chat view, never read back as history.
             response_json[MEMORY_MODE_KEY] = memory_policy.OFF
-        # Plan 2.16: a turn that ended with the supervisor asking the user.
-        ask = ask_of(result_messages) if supervisor_ran else None
+        # Plan 2.16: a turn that ended with the supervisor asking the user;
+        # C-21: or the lone agent (its ask carries the metadata only in chat;
+        # without agent_ask_user its answers never do).
+        ask = ask_of(result_messages)
         if ask is not None:
             response_json["ask_user"] = ask
 
@@ -7098,7 +8366,7 @@ async def template_builder_sse(
             done_payload["usage"] = run_usage
         # Platform-level warnings about the run itself (a tool server that
         # was unavailable), from the platform, never from the model.
-        notices = _turn_notices(agent_builder)
+        notices = _turn_notices(agent_builder, result_messages)
         if notices:
             done_payload["notices"] = notices
         if ask is not None:
@@ -7111,6 +8379,7 @@ async def template_builder_sse(
         await _sse_publish(redis_pub, pub_channel, "done", done_payload)
         # The turn completed: its artifact events count as read now.
         await asyncio.to_thread(artifacts_rt.mark_turn_consumed, artifact_ctx)
+        return _turn_limit_stop(result_messages)
 
     except asyncio.CancelledError:
         logger.info(

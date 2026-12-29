@@ -50,6 +50,7 @@ from src.engine.supervisor_planning import (
     _int_env,
     message_text,
 )
+from src.engine import member_report, platform_notes
 from src.engine.tool_result_store import READ_TOOL_NAME, ToolResultContext, handle_for
 logger = logging.getLogger(__name__)
 
@@ -77,16 +78,23 @@ HANDOFF_LINE_CHARS = 200
 _CUT_MARK = "[... member result cut at "
 
 
-def _cut_note(total: int, handle: str | None) -> str:
+def _pass_on(message: Any) -> str:
+    """C-150: a report's cut must not lose the handle its answer is offered
+    under; the handle of the cut itself is one no transfer accepts."""
+    offered = member_report.offered_handle(message)
+    return f' To pass its answer to another agent, use handle "{offered}".' if offered else ""
+
+
+def _cut_note(total: int, handle: str | None, kept: int, pass_on: str = "") -> str:
     if handle:
         return (
-            f"\n{_CUT_MARK}{MEMBER_RESULT_HEAD_CHARS} of {total} characters to fit the "
+            f"\n{_CUT_MARK}{kept} of {total} characters to fit the "
             f'context window; the full result is stored as handle "{handle}": call '
-            f'{READ_TOOL_NAME}(handle="{handle}") to read it.]'
+            f'{READ_TOOL_NAME}(handle="{handle}") to read it.{pass_on}]'
         )
     return (
-        f"\n{_CUT_MARK}{MEMBER_RESULT_HEAD_CHARS} of {total} characters to fit the "
-        "context window; the rest was not stored.]"
+        f"\n{_CUT_MARK}{kept} of {total} characters to fit the "
+        f"context window; the rest was not stored.{pass_on}]"
     )
 
 
@@ -138,7 +146,7 @@ class SupervisorContextGuardMiddleware(ContextGuardMiddleware):
     def _is_member_result(self, message: Any) -> bool:
         return (
             isinstance(message, AIMessage)
-            and not message.tool_calls
+            and not platform_notes.model_calls(message)
             and getattr(message, "name", None) in self._members
         )
 
@@ -177,11 +185,12 @@ class SupervisorContextGuardMiddleware(ContextGuardMiddleware):
         for index in older:
             message = messages[index]
             text = message_text(message)
-            if len(text) <= MEMBER_RESULT_HEAD_CHARS or _CUT_MARK in text:
+            head, kept = member_report.head(message, text, MEMBER_RESULT_HEAD_CHARS)
+            if len(text) <= kept or _CUT_MARK in text:
                 continue
             handle = self._store_member_result(message, index, text, config)
             messages[index] = message.model_copy(
-                update={"content": text[:MEMBER_RESULT_HEAD_CHARS] + _cut_note(len(text), handle)}
+                update={"content": head + _cut_note(len(text), handle, kept, _pass_on(message))}
             )
             cut += 1
         if not cut:
@@ -225,14 +234,14 @@ class SupervisorContextGuardMiddleware(ContextGuardMiddleware):
             return None
         lines = ["Earlier hand-offs this turn, one line each:"]
         for index, message in old:
-            first = " ".join(message_text(message).split())[:HANDOFF_LINE_CHARS]
+            first = member_report.one_line(message, message_text(message), HANDOFF_LINE_CHARS)
             handle = (
                 self._member_handle(message, index)
                 if 'stored as handle "' in message_text(message)
                 else None
             )
             stored = f' (full result: handle "{handle}")' if handle else ""
-            lines.append(f"- {message.name}: {first}{stored}")
+            lines.append(f"- {message.name}: {first}{stored}{_pass_on(message)}")
         return _SummaryJob(
             head=messages[: start + 1],
             tail=messages[cut:],

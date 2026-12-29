@@ -58,5 +58,85 @@
         "ending": "engine_stop:context_limit"
       }
     }
+  },
+  "harness_flag_gaps": {
+    "about": "ITMLEDSI-9261 harness flags not honoured on every surface (documented, not computed; review of 2026-12-16).",
+    "event_step_not_ported": [
+      "workspace_offload",
+      "checkpoint_compaction",
+      "batched_context_clearing",
+      "honest_result_pointers",
+      "delegate",
+      "agent_tasks",
+      "task_steps",
+      "multi_task_warning",
+      "frozen_tool_set",
+      "build_cache",
+      "agent_ask_user",
+      "plain_text_reply",
+      "todos_multi_step_only",
+      "todo_blocked_marks_completed",
+      "nudge_no_escape_line"
+    ],
+    "event_step_declared_data": "the engine runs no tasks; it reads the agent's done_checks (done_checks.node_checks), and its tasks' done_checks only to switch the gate on (done_checks.declared_any). Checks stored under the derivation record (additional_conf.derived present) are never run, in agent chat, a workflow, a standalone app or an engine step (ITMLEDSI-9261 follow-up T1: no check is derived; one rule, harness_flags.without_derived_checks on the platform and in the template, done_checks.without_derived_checks in the engine), number and grounding unchanged. Hand-declared checks run in a step, where an evidence check sees only that step's own turn. done_check_gate is on in a step through the flag (TOKEN_OPT_DONE_CHECK_GATE=true, token_opt, harness_defaults) or hand-declared checks (the agent's or a task's) on a stamped agent",
+    "workflow_supervisor_env_only": [
+      "supervisor_addon_once",
+      "drop_agent_calling_addon",
+      "core_v2_drop_approval_line",
+      "supervisor_envelope_no_timing",
+      "supervisor_todo_description",
+      "todo_blocked_marks_completed",
+      "notes_as_tool_results",
+      "nudge_no_escape_line",
+      "forced_final_step",
+      "core_protocol_v3",
+      "plan_with_earlier_turns",
+      "supervisor_todo_rules_in_tool",
+      "handoff_cache_anchor",
+      "handoff_cap_from_budget",
+      "turn_spend_block",
+      "for_each_step",
+      "handoff_brief_v2",
+      "member_typed_report",
+      "handoff_by_reference",
+      "member_visual_passthrough",
+      "member_brief_only",
+      "member_background_build",
+      "test_chat_ask_for_agent"
+    ],
+    "workflow_supervisor_platform_only": {
+      "flags": [
+        "member_background_build",
+        "test_chat_ask_for_agent"
+      ],
+      "why": {
+        "member_background_build": "the exported app loads its members one after another: its AgentBuilder keeps one tool_load_failures list per builder and a ToolAccessError names every failed server recorded so far, so builds run together could name another agent's server",
+        "test_chat_ask_for_agent": "the exported app has no test chat: only the platform's test-case service mints the test case that marks a turn as one, so its supervisor never asks the builder for a missing agent"
+      }
+    },
+    "workflow_supervisor_on_by_default": [
+      "core_protocol_v3",
+      "core_v2_drop_approval_line",
+      "drop_agent_calling_addon",
+      "for_each_step",
+      "forced_final_step",
+      "handoff_brief_v2",
+      "handoff_by_reference",
+      "handoff_cache_anchor",
+      "handoff_cap_from_budget",
+      "member_brief_only",
+      "member_typed_report",
+      "member_visual_passthrough",
+      "notes_as_tool_results",
+      "nudge_no_escape_line",
+      "plan_with_earlier_turns",
+      "supervisor_addon_once",
+      "supervisor_envelope_no_timing",
+      "supervisor_todo_description",
+      "supervisor_todo_rules_in_tool",
+      "test_chat_ask_for_agent",
+      "todo_blocked_marks_completed",
+      "turn_spend_block"
+    ]
   }
 }

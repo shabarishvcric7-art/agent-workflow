@@ -238,6 +238,12 @@ TOOL_REGISTRY: dict[str, tuple[str, frozenset[str]]] = {
     "workspace_status": (_RO, _NONE),
     "write_todos": (_RO, _NONE),
     "load_skill": (_RO, _NONE),
+    "load_task": (_RO, _NONE),  # C-159
+    # C-20: delegate_to_helper itself changes nothing; each call its helper makes passes
+    # this same guardian (the helper shares the instance). helper_report ends a helper.
+    "delegate_to_helper": (_RO, _NONE),
+    "helper_report": (_RO, _NONE),
+    "run_tasks": (_RO, _NONE),
     "list_uploaded_files": (_RO, _NONE),
     "read_uploaded_file": (_RO, _NONE),
     "search_uploaded_files": (_RO, _NONE),
@@ -2037,6 +2043,21 @@ def original_user_request(text: str | None) -> str:
     return value.strip()
 
 
+#: C-20: a helper's first message starts with this (delegate.helper_input).
+#: Its last "## User Query" section holds the user's own words; the rest is
+#: the agent's brief, which must never be judged as the user's request.
+HELPER_BRIEF_MARK = "Brief from the agent:\n"
+
+
+def _judge_text(state: Any) -> str:
+    """The user's request for the general judge: the last human message as
+    today, except in a helper, where only the user's own words count."""
+    text = _last_user_text(state)
+    if text.startswith(HELPER_BRIEF_MARK):
+        return original_user_request(text)
+    return text
+
+
 class GuardianMiddleware(AgentMiddleware):
     """Classify every tool call; gate per policy/mode; audit non-trivial calls."""
 
@@ -2931,7 +2952,7 @@ class GuardianMiddleware(AgentMiddleware):
                 tool_description=self._tool_descriptions.get(tool_name)
                 or self._tool_descriptions.get(original_name, ""),
                 args=request.tool_call.get("args"),
-                user_request=self._user_request or _last_user_text(request.state),
+                user_request=self._user_request or _judge_text(request.state),
                 guardrail_text=self._guardrail_text,
                 policies=self._policies,
                 scope=self._session_scope,
